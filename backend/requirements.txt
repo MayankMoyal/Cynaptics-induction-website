@@ -1,0 +1,16 @@
+fastapi>=0.115,<1
+uvicorn[standard]
+gunicorn
+sqlalchemy[asyncio]>=2,<3
+aiosqlite
+alembic
+firebase-admin>=6,<8
+pydantic-settings
+email-validator
+orjson
+httpx
+pytest
+pytest-asyncio
+PyYAML
+jsonschema
+boto3>=1.35,<2

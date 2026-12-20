@@ -1,0 +1,10 @@
+.venv
+.env
+.env.*
+*.pem
+*.key
+*firebase-adminsdk*.json
+tests
+*.db*
+__pycache__
+.pytest_cache

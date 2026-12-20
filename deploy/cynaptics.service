@@ -1,0 +1,11 @@
+[Unit]
+Description=Cynaptics competition
+After=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=true
+WorkingDirectory=%h/cynaptics/current
+ExecStart=/bin/bash deploy/deploy.sh --start
+ExecStop=/bin/bash deploy/deploy.sh --stop
+[Install]
+WantedBy=default.target

@@ -1,0 +1,25 @@
+services:
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_PATH: /data/app.db
+      DEVELOPMENT: "true"
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-owner@iiti.ac.in}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      FIREBASE_PROJECT_ID: demo-cynaptics
+      FIREBASE_AUTH_EMULATOR_HOST: auth:9099
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - db:/data
+      - ./shared:/app/shared:ro
+      - ./starter_kit/submission:/app/baseline:ro
+    depends_on: [auth]
+  auth:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.auth
+    restart: unless-stopped
+    ports: ["127.0.0.1:9099:9099"]
+volumes:
+  db:

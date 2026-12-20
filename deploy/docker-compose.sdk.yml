@@ -1,0 +1,11 @@
+services:
+  api:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/sdk-firebase.json
+    volumes:
+      - type: bind
+        source: ${SDK_FIREBASE_FILE:?Set SDK_FIREBASE_FILE to an API-readable credential file outside the project}
+        target: /run/secrets/sdk-firebase.json
+        read_only: true
+        bind:
+          create_host_path: false

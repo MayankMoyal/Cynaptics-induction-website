@@ -1,0 +1,4 @@
+ingress:
+  - hostname: api.example.invalid
+    service: http://api:8000
+  - service: http_status:404

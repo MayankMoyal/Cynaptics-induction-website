@@ -1,0 +1,5 @@
+schema_version: 1
+framework: pytorch
+weights: weights/model.bin
+input_size: [32, 32]
+description: Demo RGB channel classifier with a 1x1 convolution

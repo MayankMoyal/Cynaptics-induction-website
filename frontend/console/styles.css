@@ -1,0 +1,86 @@
+@import 'tailwindcss';
+@import './tokens/tokens.css';
+
+@import '@fontsource/pixelify-sans/700.css';
+@import '@fontsource-variable/outfit';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* Stepped "2" for the pixel face: replaces only U+0032, every other glyph stays Pixelify Sans */
+@font-face {
+  font-family: 'Cynaptics Stepped Two';
+  src: url('/fonts/cynaptics-stepped-two-bold.woff') format('woff');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0032;
+}
+
+@custom-variant admin (&:where(.admin, .admin *));
+
+/* Competition console. Same Cynaptics tokens as the student portal. Long working sessions,
+   so surfaces stay paper and white, navy carries the chrome and sky marks the one thing that matters. */
+@layer base {
+  :root { color-scheme: light; }
+  html { background: var(--color-paper); }
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+    min-height: 100dvh;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection { background: var(--color-sky-300); color: var(--color-navy-900); }
+  :focus-visible { outline: 2px solid var(--color-sky-700); outline-offset: 2px; border-radius: 4px; }
+  a { color: var(--color-ink); text-underline-offset: 4px; }
+  a:hover { text-decoration: underline; }
+  input, select, textarea { font: inherit; }
+  button:not(:disabled), summary { cursor: pointer; }
+  table { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .pixel { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 0.95; text-transform: uppercase; }
+  .lit { color: var(--color-white); text-shadow: 0.04em 0.04em 0 var(--color-navy-800), 0.08em 0.08em 0 var(--color-navy-900); }
+  /* Outfit Caps, the system's tag style. Only for tags and chips. */
+  .caps { font-family: var(--font-sans); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; font-size: 11px; line-height: 1; }
+  .label { font-family: var(--font-sans); font-weight: 500; font-size: 13px; line-height: 1.3; }
+  .tagline { font-family: var(--font-sans); font-weight: 500; }
+  .prompt { font-family: var(--font-mono); font-size: 13px; color: var(--color-navy-500); }
+  .prompt b { color: var(--color-sky-700); font-weight: 500; }
+  .panel { @apply rounded-lg border border-line bg-white; }
+  .panel-title { @apply text-base font-medium text-navy-900; }
+  .card { @apply rounded-lg border border-line bg-white; }
+  .card-solid { @apply rounded-lg bg-navy-900 text-white; }
+  .field { @apply w-full rounded-token border border-line bg-white px-3 py-2 text-[15px] text-navy-900 placeholder:text-navy-300 outline-none transition-colors focus:border-sky-700; min-height: 40px; }
+  .field:focus { box-shadow: 0 0 0 3px var(--color-sky-100); }
+  .btn-quiet { @apply inline-flex h-9 items-center gap-2 rounded-token border border-line bg-white px-3 text-sm font-medium text-ink transition-colors hover:bg-paper; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--color-sky-500); color: var(--color-navy-900); padding: 0 24px; font-size: 13px; min-height: 40px; font-weight: 500; }
+.notice a, .notice button { color: var(--color-navy-900); font-weight: 500; }
+.admin main { max-width: 1600px; margin: 0 auto; width: 100%; }
+.admin main section { min-width: 0; }
+.admin main nav { overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
+.admin aside nav { scrollbar-width: thin; }
+.admin main th { font-weight: 500; }
+@media (max-width: 767px) {
+  .notice { font-size: 12px; padding: 0 16px; overflow-wrap: anywhere; }
+  .notice button { flex-shrink: 0; }
+  .admin aside nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; }
+  .admin aside nav a { font-size: 12px; white-space: normal; overflow-wrap: anywhere; gap: 6px; padding: 8px 6px; min-height: 36px; }
+  .admin main .max-w-2xl { max-width: 100%; }
+}
+input[type=checkbox], input[type=radio] { accent-color: var(--color-navy-900); }
+
+/* Motion: same pop as the student portal, smaller because the console is a work tool */
+.btn-pop { --pop: var(--color-sky-500); transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s cubic-bezier(.34,1.56,.64,1), background-color .16s cubic-bezier(.2,0,0,1); }
+.btn-pop:hover:not(:disabled) { transform: translate(-2px,-2px); box-shadow: 2px 2px 0 var(--pop); }
+.btn-pop:active:not(:disabled) { transform: translate(0,0); box-shadow: 0 0 0 var(--pop); transition-duration: .07s; }
+.btn-pop.bg-sky-500, .btn-pop.bg-coral { --pop: var(--color-navy-900); }
+.btn-quiet { transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s cubic-bezier(.34,1.56,.64,1), background-color .16s; }
+.btn-quiet:hover:not(:disabled) { transform: translate(-2px,-2px); box-shadow: 2px 2px 0 var(--color-navy-900); background: white; }
+.btn-quiet:active:not(:disabled) { transform: none; box-shadow: none; }
+.admin aside nav a:hover svg { transform: scale(1.12); }
+.admin aside nav a svg { transition: transform .22s cubic-bezier(.34,1.56,.64,1); }
+.admin main tbody tr { transition: background-color .16s; }

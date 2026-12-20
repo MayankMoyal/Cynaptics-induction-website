@@ -1,0 +1,5 @@
+-r requirements.txt
+numpy==2.2.6
+docker==7.1.0
+nvidia-ml-py>=12,<14
+psutil>=6,<8

@@ -1,0 +1,47 @@
+/* Cynaptics Design System v0.1, from Figma "Cynaptics Design System" > Foundations.
+   Primitives are the Figma swatches. The short names (navy, slate, cyan, ink, line, muted,
+   lime, coral, amber) are semantic aliases kept so existing components keep working. */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+
+  /* Primitives */
+  --color-sky-100: #ddf3fe;
+  --color-sky-300: #9adfff;
+  --color-sky-500: #3dbdf7;
+  --color-sky-700: #1e9bd7;
+  --color-navy-300: #8a97b5;
+  --color-navy-500: #5a6785;
+  --color-navy-700: #2b3a63;
+  --color-navy-800: #1e2a4a;
+  --color-navy-900: #111a2e;
+  --color-white: #ffffff;
+  --color-paper: #f3f7fb;
+  --color-signal-red: #ff5f57;
+  --color-signal-yellow: #febc2e;
+  --color-signal-green: #28c840;
+
+  /* Semantic aliases */
+  --color-navy: #111a2e;      /* bg/terminal */
+  --color-slate: #2b3a63;     /* bg/surface-raised, border/terminal */
+  --color-ink: #1e2a4a;       /* text/primary, accent/default */
+  --color-cyan: #3dbdf7;      /* bg/canvas, text/label, terminal/prompt */
+  --color-line: #1e2a4a1f;    /* navy/800 hairline */
+  --color-muted: #5a6785;     /* navy/500 secondary text on paper */
+  --color-lime: #28c840;      /* terminal/success */
+  --color-coral: #ff5f57;     /* terminal/error */
+  --color-amber: #febc2e;     /* terminal/warn */
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --radius-token: 8px;        /* radius/sm */
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "Cynaptics Stepped Two", "Pixelify Sans", "JetBrains Mono Variable", monospace;
+  --font-sans: "Outfit Variable", Outfit, system-ui, sans-serif;
+}

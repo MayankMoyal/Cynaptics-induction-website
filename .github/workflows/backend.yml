@@ -1,0 +1,29 @@
+name: Backend
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.7'
+      - run: uv pip install --system -r requirements-test.txt pip-audit
+      - run: python -m pytest
+        env:
+          PYTHONPATH: ..
+      - run: pip-audit -r requirements.txt
+      - run: docker compose -f ../docker-compose.yml config -q
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          severity: HIGH,CRITICAL
+          exit-code: '1'

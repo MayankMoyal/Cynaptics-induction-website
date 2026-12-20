@@ -1,0 +1,150 @@
+name: cynaptics
+x-common: &common
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  environment: &env
+    DATABASE_PATH: /srv/cynaptics/data/app.db
+    SCRATCH_DIR: /srv/cynaptics/scratch
+    PYTHONDONTWRITEBYTECODE: "1"
+    DEVELOPMENT: "false"
+    SUPER_ADMIN_EMAIL: "${SUPER_ADMIN_EMAIL:?Required}"
+    ADMIN_EMAILS: "${ADMIN_EMAILS:-}"
+    FIREBASE_PROJECT_ID: "${FIREBASE_PROJECT_ID:?Required}"
+    ALLOW_NON_INSTITUTE_ADMINS: "${ALLOW_NON_INSTITUTE_ADMINS:-false}"
+    FRONTEND_ORIGIN: "${FRONTEND_ORIGIN:?Required}"
+    CLASSES: "${CLASSES:?Required}"
+    PRIMARY_METRIC: "${PRIMARY_METRIC:-accuracy}"
+    COMPETITION_START: "${COMPETITION_START:?Required}"
+    COMPETITION_END: "${COMPETITION_END:?Required}"
+    SUBMISSIONS_PER_WINDOW: "${SUBMISSIONS_PER_WINDOW:-3}"
+    SUBMISSION_WINDOW_HOURS: "${SUBMISSION_WINDOW_HOURS:-24}"
+    MAX_ZIP_MB: "${MAX_ZIP_MB:-300}"
+    MAX_UNZIPPED_MB: "${MAX_UNZIPPED_MB:-1500}"
+    MAX_FILES: "${MAX_FILES:-200}"
+    MAX_WEIGHTS_MB: "${MAX_WEIGHTS_MB:-500}"
+    MAX_ZIP_RATIO: "${MAX_ZIP_RATIO:-200}"
+    MIN_FREE_DISK_GB: "${MIN_FREE_DISK_GB:-5}"
+    MAX_QUEUE: "${MAX_QUEUE:-500}"
+    API_PER_MINUTE: "${API_PER_MINUTE:-300}"
+    UPLOADS_PER_HOUR: "${UPLOADS_PER_HOUR:-15}"
+    REFUND_ON_USER_ERROR: "${REFUND_ON_USER_ERROR:-false}"
+    CYNAPTICS_NAMESPACE: "${CYNAPTICS_NAMESPACE:-22c44d5b-8cca-4622-9d62-10c965b8b518}"
+    SIM_HIGH: "${SIM_HIGH:-0.85}"
+    SIM_LOW: "${SIM_LOW:-0.60}"
+    PRED_AGREE: "${PRED_AGREE:-0.995}"
+    WRONG_AGREE: "${WRONG_AGREE:-0.90}"
+    EVIDENCE_RETENTION_DAYS: "${EVIDENCE_RETENTION_DAYS:-30}"
+    ENABLE_PRIVATE_LEADERBOARD: "${ENABLE_PRIVATE_LEADERBOARD:-true}"
+    HOLD_FLAGGED_FROM_LEADERBOARD: "${HOLD_FLAGGED_FROM_LEADERBOARD:-true}"
+    GPU_DEVICES: "${GPU_DEVICES:-0}"
+    STUDENT_CORES: "${STUDENT_CORES:-2-5}"
+    STUDENT_MEMORY: "${STUDENT_MEMORY:-16g}"
+    MIN_FREE_GPU_MEM_MB: "${MIN_FREE_GPU_MEM_MB:-8192}"
+    IO_DEVICE: "${IO_DEVICE:-}"
+    IO_BPS: "${IO_BPS:-104857600}"
+    RUN_TIMEOUT_S: "${RUN_TIMEOUT_S:-900}"
+    SMOKE_TIMEOUT_S: "${SMOKE_TIMEOUT_S:-60}"
+    INSTALL_TIMEOUT_S: "${INSTALL_TIMEOUT_S:-600}"
+    BATCH_SIZE: "${BATCH_SIZE:-16}"
+x-worker: &worker
+  <<: *common
+  healthcheck:
+    test: ["CMD","python","-c","import os,time,sys; sys.exit(time.time()-os.stat('/tmp/worker-ready').st_mtime > 120)"]
+    interval: 10s
+    timeout: 5s
+    retries: 6
+  build:
+    context: ../backend
+    dockerfile: Dockerfile.worker
+  depends_on:
+    api:
+      condition: service_healthy
+services:
+  api:
+    <<: *common
+    build: ../backend
+    user: "10002:11000"
+    environment:
+      <<: *env
+      MAINTENANCE_WORKER: "1"
+      RATE_LIMIT_DB: /tmp/rate-limits.db
+      SDK_ENABLED: "${SDK_ENABLED:-0}"
+      SDK_UPLOADS: "${SDK_UPLOADS:-1}"
+      VALIDATION_SLOTS: "${VALIDATION_SLOTS:-2}"
+      R2_BUCKET: "${R2_BUCKET:-}"
+      R2_ACCOUNT_ID: "${R2_ACCOUNT_ID:-}"
+      R2_ACCESS_KEY_ID: "${R2_ACCESS_KEY_ID:-}"
+      R2_SECRET_ACCESS_KEY: "${R2_SECRET_ACCESS_KEY:-}"
+    command: ["sh","-ec","umask 007; alembic upgrade head; exec gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w ${WEB_CONCURRENCY:-2} -b 0.0.0.0:8000"]
+    cpuset: "${WEB_CPUSET:-0-1}"
+    mem_limit: "${WEB_MEM_LIMIT:-3g}"
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD","python","-c","import json,sys,urllib.request; sys.exit(json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/readyz',timeout=4)).get('ok') is not True)"]
+      interval: 10s
+      retries: 6
+    volumes:
+      - ../shared:/app/shared:ro
+      - ../starter_kit/submission:/app/baseline:ro
+      - /srv/cynaptics/data:/srv/cynaptics/data
+      - /srv/cynaptics/scratch:/srv/cynaptics/scratch
+      - /srv/cynaptics/quarantine:/srv/cynaptics/quarantine
+      - /srv/cynaptics/backups:/srv/cynaptics/backups
+  dispatcher:
+    <<: *worker
+    user: "10003:11000"
+    group_add: ["${DOCKER_GID:?Set Docker socket group}"]
+    command: ["sh","-ec","umask 007; exec python -m app.dispatcher"]
+    gpus: all
+    environment:
+      <<: *env
+      TEST_DATA_DIR: ${TEST_DATA_DIR:-/srv/data/test_images}
+      NVIDIA_DRIVER_CAPABILITIES: utility
+      EVAL_IMAGE: ${EVAL_IMAGE:-cynaptics/eval-base:cu126-2.8.0}
+    volumes:
+      - ../shared:/app/shared:ro
+      - ../starter_kit/submission:/app/baseline:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/cynaptics/data:/srv/cynaptics/data
+      - /srv/cynaptics/scratch:/srv/cynaptics/scratch
+      - /srv/cynaptics/venvs:/srv/cynaptics/venvs
+      - /srv/cynaptics/wheels:/srv/cynaptics/wheels:ro
+      - /opt/cynaptics/harness.py:/opt/cynaptics/harness.py:ro
+      - ${TEST_DATA_DIR:-/srv/data/test_images}:${TEST_DATA_DIR:-/srv/data/test_images}:ro
+  evaluator:
+    <<: *worker
+    user: "10004:11000"
+    environment:
+      <<: *env
+      GROUND_TRUTH: ${GROUND_TRUTH:-/srv/data/ground_truth.csv}
+      SPLIT_SEED: "${SPLIT_SEED:?Required}"
+    command: ["sh","-ec","umask 007; exec python -m app.evaluator.worker"]
+    volumes:
+      - ../shared:/app/shared:ro
+      - /srv/cynaptics/data:/srv/cynaptics/data
+      - /srv/cynaptics/scratch:/srv/cynaptics/scratch:ro
+      - /srv/cynaptics/predictions:/srv/cynaptics/predictions
+      - /srv/cynaptics/reports:/srv/cynaptics/reports
+      - ${GROUND_TRUTH:-/srv/data/ground_truth.csv}:${GROUND_TRUTH:-/srv/data/ground_truth.csv}:ro
+  caddy:
+    profiles: [caddy]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80","443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+volumes:
+  caddy_data:

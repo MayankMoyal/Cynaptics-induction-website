@@ -1,0 +1,12 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "type":"object",
+ "required":["schema_version","framework","weights","input_size","description"],
+ "properties":{
+  "schema_version":{"type":"integer","const":1},
+  "framework":{"enum":["pytorch","tensorflow","onnx"]},
+  "weights":{"type":"string","pattern":"^weights/"},
+  "input_size":{"type":"array","items":{"type":"integer","minimum":1},"minItems":2,"maxItems":2},
+  "description":{"type":"string","maxLength":500}
+ }
+}
