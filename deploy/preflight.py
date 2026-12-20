@@ -56,6 +56,9 @@ def check(services):
         require(re.fullmatch(r"[^@\s]+@" + suffix, address.strip().lower()), "Invalid administrator email")
     require(re.fullmatch(r"https://[\w.-]+\.[a-zA-Z]+(:\d+)?", env["FRONTEND_ORIGIN"]),
             "Use an HTTPS FRONTEND_ORIGIN without path or trailing slash")
+    portal = env.get("PORTAL_URL", "")
+    require(not portal or (portal.rstrip("/") + "/").startswith(env["FRONTEND_ORIGIN"] + "/") and "?" not in portal and "#" not in portal,
+            "PORTAL_URL must be a page on FRONTEND_ORIGIN, for example FRONTEND_ORIGIN/repo/")
     require(0 < int(env["COMPETITION_START"]) < int(env["COMPETITION_END"]) < 10**10,
             "Set ordered competition timestamps in Unix seconds")
     require(env["PRIMARY_METRIC"] in {"accuracy","macro_f1","weighted_f1"}, "Invalid primary metric")
@@ -63,6 +66,8 @@ def check(services):
     require(not cores(api["cpuset"]) & cores(worker["STUDENT_CORES"]), "Overlapping web and student CPUs")
     require(re.fullmatch(r"\d+(,\d+)*", worker["GPU_DEVICES"]), "Specify GPU indices")
     require(("tunnel" in services) != ("caddy" in services), "Select exactly one ingress profile")
+    require(env.get("PUBLIC_ACCESS_MODE", "tunnel" if "tunnel" in services else "caddy") in services,
+            "PUBLIC_ACCESS_MODE must match the ingress profile so client addresses are read correctly")
     if "tunnel" in services:
         require(services["tunnel"]["environment"]["TUNNEL_TOKEN"].strip(), "Missing tunnel token")
     else:

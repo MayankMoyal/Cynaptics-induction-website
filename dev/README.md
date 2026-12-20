@@ -15,6 +15,7 @@ Run `.\.venv\Scripts\python.exe local.py --portal` on Windows or `.venv/bin/pyth
 | `check_auth_config.py` | Firebase configuration boundaries with fictional settings |
 | `test_ui.py` | Student, admin and Owner React flows with FastAPI. Install dependencies with `npm --prefix ui-tests ci`. Set CHECK_CHROME=1 for Chrome. |
 | `check_connected.py` | Full browser and Python SDK workflow with the Firebase Auth emulator |
+| `load_portal.py` | Simulated students polling the portal like the React app, with uploads. `--students 500 --speed 3` stresses it; prints p50/p95/p99 and RESULT. |
 | `sdk_burst.py` | Local admission exercise using 300 generated ZIPs. Allow at least 3 GB of free space for the default test. GPU and campus network performance are separate measurements. |
 
 ## Firebase emulator and SDK

@@ -93,6 +93,18 @@ def check():
             call("sdk/dataset",expected=403)
             call("me",method="PATCH",json=dict(display_name="Tester",full_name="Test User",
                                                 roll_number="TEST001"))
+            mentors="student_email,roll_number,mentor_name,mentor_phone,mentor_email\n,test001,Asha Rao,+91 98765 43210,asha@iiti.ac.in\n"
+            call("admin/mentors/import","student","POST",404,json=dict(csv=mentors,reason="Mentor list check"))
+            assert call("admin/mentors/import","admin","POST",json=dict(csv=mentors,reason="Mentor list check"))=={"imported":1,"unmatched":[]}
+            assert call("me")["mentor"]=={"name":"Asha Rao","email":"asha@iiti.ac.in","phone":"+91 98765 43210"}
+            assert call("admin/mentors/summary","admin")=={"assigned":1,"waiting":0,"without":0}
+            call("admin/mentors/user/local-student","admin","PUT",json=dict(name="Ravi Kumar",phone="9876543210"))
+            assert call("admin/mentors/user/local-student","admin")["name"]=="Ravi Kumar"
+            assert call("me")["mentor"]["phone"]=="9876543210"
+            call("admin/mentors/user/local-student","admin","DELETE")
+            assert call("me")["mentor"] is None
+            call("admin/mentors/user/local-student","admin","PUT",json=dict(name="Asha Rao",email="asha@iiti.ac.in"))
+            print("Mentor import, single assignment and student view OK")
             from sdk_contract import check_sdk
             check_sdk(call,client,root)
             for name,roll in [("tester","TEST002"),("Other","TEST001")]:

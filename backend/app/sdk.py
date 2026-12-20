@@ -92,8 +92,10 @@ async def limit(request: Request, response: Response):
         await c.execute(text("BEGIN IMMEDIATE"))
         await main.bucket(
             c,
-            "sdk:" + request.url.path + ":" + request.client.host,
-            60 if request.url.path.endswith("/start") else 1800,
+            "sdk:" + request.url.path + ":" + main.client_ip(request),
+            main.cfg.sdk_start_per_minute
+            if request.url.path.endswith("/start")
+            else main.cfg.sdk_calls_per_minute,
             60,
         )
 
@@ -110,7 +112,7 @@ async def start():
             ),
             dict(d=digest(device), c=code),
         )
-    return dict(device=device, code=code)
+    return dict(device=device, code=code, portal=main.cfg.portal)
 
 
 class Approval(BaseModel):

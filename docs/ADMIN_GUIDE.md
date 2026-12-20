@@ -10,3 +10,7 @@ Select a section, search its records and use View to select a target. Choose the
 - Settings accepts pause, pause_queue, maintenance and reveal as 0 or 1. The freeze value is a Unix timestamp or 0. Set quota to the allowed count, scan to all or a submission ID, and backup to 1. Reveal requires the configured deadline to have passed.
 - Use the queue priority action from Submissions. A retry needs retained source. Use the rescore process in RUNBOOK for corrected labels. Search by submission UUID for duplicate cases.
 - Audit is read-only. Treat all CSV exports as private.
+
+## Mentors
+
+Open Mentors in the console. Download the template, fill one row per student and import it. Match each student by `student_email` (their verified @iiti.ac.in address, preferred) or `roll_number` (what they type in their profile). Give `mentor_name` and at least one of `mentor_phone` or `mentor_email`. An import with any invalid row changes nothing and lists each line to fix. Tick Replace to clear earlier assignments first. Students who have not signed in yet see their mentor as soon as they register; the Waiting count shows them. To change one student, open them on the Students page and use the Mentor form. Every import and change is in the audit log. Students see the name, a call and WhatsApp link, and the email on My info.

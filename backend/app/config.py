@@ -10,6 +10,15 @@ class Settings(BaseSettings):
     admin_emails: str = ""
     allow_non_institute_admins: bool = False
     frontend_origin: str = "http://localhost:5173"
+    # Public portal address including any base path, e.g. https://org.github.io/repo/.
+    # The SDK opens <portal>/?sdk=CODE for browser approval.
+    portal_url: str = ""
+    # Ingress in front of the API. It decides which header carries the real client address.
+    public_access_mode: Literal["", "tunnel", "caddy"] = ""
+    # Per-address ceilings per minute. A campus network puts many students behind one NAT address.
+    ip_per_minute: int = 6000
+    sdk_start_per_minute: int = 60
+    sdk_calls_per_minute: int = 1800
     database_path: str = "app.db"
     development: bool = False
     submissions_per_window: int = 3
@@ -44,6 +53,12 @@ class Settings(BaseSettings):
     batch_size: int = 16
     executor_mode: str = "docker"
     eval_image: str = "cynaptics/eval-base:cpu"
+
+    @property
+    def portal(self) -> str | None:
+        """Portal advertised to the SDK. Development only advertises an explicit PORTAL_URL."""
+        value = self.portal_url or ("" if self.development else self.frontend_origin)
+        return value.rstrip("/") or None
 
     @property
     def owner(self) -> str:

@@ -57,7 +57,9 @@ async def profile(body: Profile,user=Depends(identity)):
             if "users.roll_number" in str(exc.orig):
                 raise HTTPException(409,"That roll number is already registered. Check the number or contact the organisers.")
             raise
-    return {**user,**body.model_dump()}
+        from .mentors import lookup
+        mentor = await lookup(conn,user["email"],body.roll_number)
+    return {**user,**body.model_dump(),"mentor":mentor}
 
 
 async def remaining(conn,uid,limits):

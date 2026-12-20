@@ -28,7 +28,7 @@ $cli = "dev/.venv/Scripts/cynaptics.exe"
 & $cli logout
 ```
 
-With the environment activated the command is `cynaptics`. Point CYNAPTICS_URL at the API origin without /api/v1. Set CYNAPTICS_PORTAL separately when the website lives on another origin. Use HTTPS outside loopback. Do not use the demo login on a public host.
+With the environment activated the command is `cynaptics`. Point CYNAPTICS_URL at the API origin without /api/v1. The server tells the SDK where the portal lives (PORTAL_URL on the API), so students only need CYNAPTICS_URL. CYNAPTICS_PORTAL still overrides it. Use HTTPS outside loopback. Do not use the demo login on a public host.
 
 ## Student workflow
 

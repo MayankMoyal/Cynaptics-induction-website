@@ -1,1 +1,31 @@
-{"name":"induction-portal","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build"},"dependencies":{"@fontsource-variable/jetbrains-mono":"^5.3.1","@fontsource-variable/outfit":"latest","@fontsource/pixelify-sans":"latest","@tailwindcss/vite":"^4.3.5","@tanstack/react-query":"^5.108.9","firebase":"^11.10.0","framer-motion":"^12.43.0","jszip":"3.10.1","lucide-react":"0.575.0","react":"19.2.7","react-dom":"19.2.7","react-markdown":"^10.1.0","react-router-dom":"^7.18.8","recharts":"^3.11.3","remark-gfm":"^4.0.1","tailwindcss":"^4.3.5","vite":"8.1.3"},"devDependencies":{"playwright":"latest"}}
+{
+  "name": "induction-portal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "@tanstack/react-query": "^5.108.9",
+    "firebase": "^13.5.1",
+    "framer-motion": "^12.43.0",
+    "jszip": "3.10.1",
+    "lucide-react": "0.575.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.18.8",
+    "recharts": "^3.11.3",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "playwright": "^1.66.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.4"
+  }
+}

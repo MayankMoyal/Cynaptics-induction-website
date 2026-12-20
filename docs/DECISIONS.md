@@ -21,3 +21,15 @@ The provisional public/private split is half by seeded image-ID order. Wrong-ans
 ## Interface
 
 Figma node 2:552 was visible via the shared browser link. Inspection was unavailable. The organiser approved creative interpretation. The cyan and navy theme, pixel grid and angular typography use locally authored values. The network uses Canvas with a reduced-motion mode, the case comparison uses native side-by-side source views, and the demo login uses Firebase Emulator REST. The release source selects the Firebase JS SDK when installed.
+
+## Dependencies
+
+The API serializes responses with the standard library `json` module. orjson 3.10.6 to 3.13.0 has unpatched buffer-overflow and key-collision advisories (GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm, GHSA-8w9h-qcf8-jg86, GHSA-x24x-6cph-g679), and the API writes student-controlled strings such as display names. Reintroduce a native encoder only once a fixed release passes `pip-audit`. Keep Vite, Tailwind and Playwright in devDependencies because they never ship to the browser.
+
+## Load
+
+Per-minute request limits are per-worker memory buckets; the hourly upload limit stays in SQLite. With a SQLite write on every request, 500 simulated students on two pinned cores reached a 6.8 s p95; with memory buckets the p95 is 22 ms. A client spread across workers can reach the limit times WEB_CONCURRENCY, which is acceptable for a 300 per minute ceiling.
+
+## Mentors
+
+Mentor assignments live in their own table because organisers assign them before students sign in. A verified email match wins over a self-entered roll number.

@@ -7,7 +7,6 @@ alembic
 firebase-admin>=6,<8
 pydantic-settings
 email-validator
-orjson
 httpx
 pytest
 pytest-asyncio

@@ -46,14 +46,15 @@ async def evidence(case_id:int,request:Request,user=Depends(main.identity)):
 tables = {"users":"users","submissions":"submissions","queue":"jobs","cases":"integrity_cases",
           "audit":"audit_log","announcements":"announcements","shortlists":"shortlists","settings":"settings",
           "notes":"user_notes","actions":"integrity_actions","members":"integrity_case_members",
-          "evaluations":"evaluations","entries":"shortlist_entries","system":"meta","adjustments":"quota_adjustments"}
+          "evaluations":"evaluations","entries":"shortlist_entries","system":"meta","adjustments":"quota_adjustments",
+          "mentors":"mentor_assignments"}
 
 
 async def audit(c,user,request,action,kind,target,reason,before,after):
     await c.execute(text("""INSERT INTO audit_log(actor_email,action,target_type,target_id,reason,before_json,after_json,ip)
         VALUES(:actor,:action,:kind,:target,:reason,:before,:after,:ip)"""),
         dict(actor=user["email"],action=action,kind=kind,target=str(target),reason=reason,
-             before=json.dumps(before),after=json.dumps(after),ip=request.client.host))
+             before=json.dumps(before),after=json.dumps(after),ip=main.client_ip(request)))
 
 
 @router.get("/overview")

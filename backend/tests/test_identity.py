@@ -85,7 +85,9 @@ def test_identity(tmp_path, monkeypatch):
             assert c.get("/api/v1/me/status",headers=student_headers).status_code==200
             assert writer.execute("SELECT count(*) FROM buckets").fetchone()[0]==0
         with sqlite3.connect(str(path)+".limits.db") as limits:
-            assert limits.execute("SELECT count(*) FROM buckets WHERE key=?",("uid:"+student,)).fetchone()[0]==1
+            # Hourly upload limits persist across restarts; per-minute API limits live in worker memory.
+            assert limits.execute("SELECT count(*) FROM buckets WHERE key=?",("upload:"+student,)).fetchone()[0]==1
+            assert limits.execute("SELECT count(*) FROM buckets WHERE key=?",("uid:"+student,)).fetchone()[0]==0
         assert c.get("/api/v1/leaderboard",headers={**student_headers,"If-None-Match":board.headers["etag"]}).status_code==304
         assert c.post("/api/v1/admin/announcements",headers=headers(owner),json=dict(title="Notice",body_md="Hello",status="published")).status_code==200
         assert c.get("/api/v1/announcements",headers=student_headers).json()[0]["title"]=="Notice"

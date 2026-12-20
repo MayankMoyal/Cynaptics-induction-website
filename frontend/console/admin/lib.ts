@@ -5,7 +5,7 @@ export type Row = Record<string, unknown>
 export interface Page { rows: Row[]; total: number | null }
 export const PAGE_SIZE = 200
 
-export const SECTIONS = ['users', 'submissions', 'queue', 'cases', 'audit', 'announcements', 'shortlists', 'settings', 'notes', 'actions', 'members', 'evaluations', 'entries', 'system', 'adjustments'] as const
+export const SECTIONS = ['users', 'submissions', 'queue', 'cases', 'audit', 'announcements', 'shortlists', 'settings', 'notes', 'actions', 'members', 'evaluations', 'entries', 'system', 'adjustments', 'mentors'] as const
 export type Section = (typeof SECTIONS)[number]
 
 function normalise(d: unknown): Page {

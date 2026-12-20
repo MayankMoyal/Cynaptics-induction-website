@@ -37,7 +37,9 @@ def test_ingress(services):
 @pytest.mark.parametrize("key,value", [
     ("FIREBASE_PROJECT_ID","demo-local"), ("COMPETITION_END","1"),
     ("FRONTEND_ORIGIN","http://localhost"), ("CLASSES",'["x","x"]'),
-    ("CLASSES",'["x","z"]'), ("SUPER_ADMIN_EMAIL","owner@iiti.ac.in")
+    ("CLASSES",'["x","z"]'), ("SUPER_ADMIN_EMAIL","owner@iiti.ac.in"),
+    ("PORTAL_URL","https://other.example/"), ("PORTAL_URL","https://example.org.evil/"),
+    ("PORTAL_URL","https://example.org/?sdk=1"),
 ])
 def test_invalid_config(services,key,value):
     services["api"]["environment"][key] = value
@@ -50,4 +52,18 @@ def test_labels_excluded_from_images(services,tmp_path):
     (tmp_path / "labels.csv").rename(path)
     services["evaluator"]["environment"]["GROUND_TRUTH"] = str(path)
     with pytest.raises(ValueError,match="separate"):
+        check(services)
+
+
+def test_portal_url(services):
+    for value in ("", "https://example.org", "https://example.org/induction/"):
+        services["api"]["environment"]["PORTAL_URL"] = value
+        check(services)
+
+
+def test_ingress_mode_matches_profile(services):
+    services["api"]["environment"]["PUBLIC_ACCESS_MODE"] = "tunnel"
+    check(services)
+    services["api"]["environment"]["PUBLIC_ACCESS_MODE"] = "caddy"
+    with pytest.raises(ValueError, match="PUBLIC_ACCESS_MODE"):
         check(services)

@@ -2,7 +2,6 @@ import hashlib
 import json
 import time
 
-import orjson
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
 
@@ -22,7 +21,7 @@ async def rows(c,sql,**params):
 
 
 def cached(request,value,version=None):
-    payload = value if isinstance(value,bytes) else orjson.dumps(value)
+    payload = value if isinstance(value,bytes) else main.dumps(value)
     tag = '"'+(str(version) if version is not None else hashlib.sha256(payload).hexdigest())+'"'
     headers = {"ETag":tag,"Cache-Control":"private,no-cache"}
     if request.headers.get("if-none-match")==tag:
@@ -82,10 +81,10 @@ async def leaderboard(request: Request,user=Depends(main.identity)):
                 row["rank"]=i
                 row["history"]=trends.get(row["display_name"],[])[-12:]
             board_cache.clear()
-            board_cache[version] = orjson.dumps(ranked)
+            board_cache[version] = main.dumps(ranked)
         data = board_cache[version]
     if request.url.path.endswith("/me"):
-        return next((r for r in orjson.loads(data) if r["display_name"]==user["display_name"]),None)
+        return next((r for r in json.loads(data) if r["display_name"]==user["display_name"]),None)
     return cached(request,data,version)
 
 

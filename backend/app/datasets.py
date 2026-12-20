@@ -108,7 +108,7 @@ async def publish(body: Release, request: Request, user=Depends(owner)):
                 actor=user["email"],
                 old=json.dumps(before),
                 new=json.dumps(v),
-                ip=request.client.host,
+                ip=main.client_ip(request),
             ),
         )
     return {"active": v}

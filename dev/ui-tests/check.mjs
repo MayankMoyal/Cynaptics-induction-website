@@ -60,12 +60,19 @@ if(!admin){
  await wait(()=>text().includes('Approved. Return to your SDK.'),'SDK approved')
  const result=await fetch('/api/v1/sdk/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:pair.device})})
  if(!(await result.json()).secret) throw Error('SDK approval missing')
+ await wait(()=>text().includes('Your mentor')&&text().includes('Mentors are being assigned'),'mentor placeholder')
+ const staff=(await (await fetch('/local/login',{method:'POST',headers:{'X-Local-Login':'1','Content-Type':'application/json'},body:JSON.stringify({email:'admin@iiti.ac.in'})})).json()).token
+ const mentors='roll_number,mentor_name,mentor_phone,mentor_email\nTEST001,Asha Rao,98765 43210,asha@iiti.ac.in\n'
+ const imported=await fetch('/api/v1/admin/mentors/import',{method:'POST',headers:{Authorization:'Bearer '+staff,'Content-Type':'application/json'},body:JSON.stringify({csv:mentors,reason:'UI mentor check'})})
+ if(!imported.ok)throw Error('Mentor import failed')
  await wait(()=>find('Hide sample data')&&text().includes('resnet_v3.zip')&&text().includes('91.24%'),'sample history')
  location.hash='leaderboard'
  await wait(()=>document.querySelector('tr.you')?.textContent.includes('Local Tester')&&document.querySelectorAll('tbody tr').length===12,'sample leaderboard')
  find('Hide sample data').click()
  location.hash='info'
  await wait(()=>text().includes('No submissions yet'),'empty history')
+ await wait(()=>text().includes('Asha Rao')&&document.querySelector('.mentor a[href="https://wa.me/919876543210"]')&&document.querySelector('.mentor a[href="mailto:asha@iiti.ac.in"]'),'assigned mentor')
+ console.log('Mentor card on My info passed')
  location.hash='submit'
  await wait(()=>find('Submit ZIP'),'submit')
  const input=document.querySelector('input[type=file]')
@@ -84,9 +91,10 @@ if(!admin){
  await wait(()=>!sessionStorage.getItem('cynaptics-local-api'),'sign out')
 }else{
  await wait(()=>text().includes('In queue'),'overview')
- for(const path of ['users','submissions','queue','cases','announcements','shortlists','settings','audit','system','admins']){
+ for(const path of ['users','mentors','submissions','queue','cases','announcements','shortlists','settings','audit','system','admins']){
   location.hash='/admin/'+path
   await sleep(450)
+  if(path==='mentors')await wait(()=>text().includes('Import from CSV')&&text().includes('Without a mentor'),'mentors page')
   if(path==='settings'){
    await wait(()=>text().includes('Maximum ZIP size (MB)'),'settings')
    const change=document.querySelector('[data-testid="set-max_zip_mb"]')

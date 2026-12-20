@@ -13,27 +13,30 @@ import httpx
 from .transfers import Error, Transfers
 
 
+def _safe(address, path=True):
+    u = urlsplit(address)
+    return bool(
+        u.hostname
+        and not (u.username or u.password or u.query or u.fragment)
+        and (path or not u.path)
+        and (
+            u.scheme == "https"
+            or u.scheme == "http"
+            and u.hostname in {"localhost", "127.0.0.1"}
+        )
+    )
+
+
 class Client(Transfers):
     def __init__(self, url=None, *, portal=None, state=None, http=None, progress=None):
         self.url = (url or os.getenv("CYNAPTICS_URL", "")).rstrip("/")
-        self.portal = (portal or os.getenv("CYNAPTICS_PORTAL") or self.url).rstrip("/")
-        for origin in (self.url, self.portal):
-            if origin:
-                u = urlsplit(origin)
-                if (
-                    not u.hostname
-                    or u.username
-                    or u.password
-                    or u.query
-                    or u.fragment
-                    or (origin == self.url and u.path)
-                    or not (
-                        u.scheme == "https"
-                        or u.scheme == "http"
-                        and u.hostname in {"localhost", "127.0.0.1"}
-                    )
-                ):
-                    raise Error("Use an HTTPS origin or local loopback URL")
+        explicit = (portal or os.getenv("CYNAPTICS_PORTAL") or "").rstrip("/")
+        # Without an explicit portal, login uses the address the server advertises.
+        self._portal_explicit = bool(explicit)
+        self.portal = explicit or self.url
+        for origin, path in ((self.url, False), (self.portal, True)):
+            if origin and not _safe(origin, path):
+                raise Error("Use an HTTPS origin or local loopback URL")
         self.http = http or httpx.Client(timeout=60, follow_redirects=False)
         self.state = Path(
             state or os.getenv("CYNAPTICS_STATE") or Path.home() / ".cynaptics"
@@ -157,7 +160,13 @@ class Client(Transfers):
                 if exc.status != 401:
                     raise
         pair = self._api("sdk/start", "POST", auth=False, retry=False)
-        link = self.portal + "/?sdk=" + pair["code"] + "#info"
+        advertised = (pair.get("portal") or "").rstrip("/")
+        portal = (
+            advertised
+            if advertised and not self._portal_explicit and _safe(advertised)
+            else self.portal
+        )
+        link = portal + "/?sdk=" + pair["code"] + "#info"
         self.progress(
             "Approve only your own sign-in. Match " + pair["code"] + " at " + link
         )
@@ -215,6 +224,7 @@ class Client(Transfers):
             best_public_score=max(scores, default=None),
             rank=board.get("rank"),
             published_score=board.get("score"),
+            mentor=user.get("mentor"),
         )
 
     def status(self, sid=None, watch=False) -> dict:

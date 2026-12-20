@@ -1,4 +1,4 @@
-import { ArrowLeft, ListOrdered, ClipboardList, ShieldCheck, History, Activity, Bell, Gauge, Inbox, Settings, ShieldAlert, Users } from 'lucide-react'
+import { ArrowLeft, ListOrdered, ClipboardList, ShieldCheck, History, Activity, Bell, Gauge, Inbox, Settings, ShieldAlert, Users, UserCheck } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { m } from 'framer-motion'
 import { NavLink, Navigate, Route, Routes, Link, useLocation } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { ConfirmProvider } from './components/Confirm'
 const Overview = lazy(() => import('./pages/Overview'))
 
 const UsersPage = lazy(() => import('./pages/Users'))
+const MentorsPage = lazy(() => import('./pages/Mentors'))
 const SubmissionsPage = lazy(() => import('./pages/Submissions'))
 const QueuePage = lazy(() => import('./pages/Queue'))
 const CasesPage = lazy(() => import('./pages/Cases'))
@@ -24,6 +25,7 @@ const AdminsPage = lazy(() => import('./pages/Admins'))
 const NAV = [
   { to: '/admin', label: 'Overview', icon: Gauge, match: ['/admin'] },
   { to: '/admin/users', label: 'Students', icon: Users, match: ['/admin/users'] },
+  { to: '/admin/mentors', label: 'Mentors', icon: UserCheck, match: ['/admin/mentors'] },
   { to: '/admin/submissions', label: 'Submissions', icon: Inbox, match: ['/admin/submissions'] },
   { to: '/admin/queue', label: 'Queue', icon: ListOrdered, match:['/admin/queue'] },
   { to: '/admin/cases', label: 'Integrity', icon: ShieldAlert, match: ['/admin/cases'] },
@@ -87,6 +89,7 @@ export default function AdminApp() {
             <Routes>
               <Route path="/admin" element={<Overview />} />
               <Route path="/admin/users" element={<UsersPage />} />
+              <Route path="/admin/mentors" element={<MentorsPage />} />
               <Route path="/admin/submissions" element={<SubmissionsPage />} />
               <Route path="/admin/queue" element={<QueuePage />} />
               <Route path="/admin/cases" element={<CasesPage />} />

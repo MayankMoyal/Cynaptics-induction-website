@@ -471,3 +471,7 @@ html.vt-axis::view-transition-new(root){animation:axis-in .4s .16s cubic-bezier(
 
 .sample-toggle{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding-block:16px;border-bottom:1px solid var(--line);font-size:14px}
 .sdk-panel{margin-bottom:24px;padding:20px;overflow-wrap:anywhere}.sdk-panel summary{cursor:pointer;font-weight:600}.sdk-panel p:not(:empty){margin:12px 0}.sdk-panel .btn{margin-right:8px}.sdk-panel strong{font-size:1.8rem;letter-spacing:.06em}
+.mentor{padding:20px;margin:24px 0}.mentor .card-head{margin-bottom:12px}
+.mentor-name{font-size:20px;font-weight:500;color:var(--navy900)}
+.mentor-contact{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px}
+.mentor-contact li{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--navy500);overflow-wrap:anywhere}

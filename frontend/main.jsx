@@ -1,7 +1,7 @@
 import React,{useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
-import {Check,Copy,ArrowUpRight,ArrowRight,Download,Menu,X,UploadCloud,ChevronDown,Search,FileArchive,ScanLine,ChartNoAxesColumn,LogOut,LockKeyhole} from 'lucide-react'
+import {Check,Copy,ArrowUpRight,ArrowRight,Download,Menu,X,UploadCloud,ChevronDown,Search,FileArchive,ScanLine,ChartNoAxesColumn,LogOut,LockKeyhole,Phone,Mail,MessageCircle} from 'lucide-react'
 import '@fontsource-variable/outfit'
 import '@fontsource/pixelify-sans/700.css'
 import '@fontsource-variable/jetbrains-mono'
@@ -215,11 +215,26 @@ function Progress({history}){
  {completed.map((h,i)=><div className={'bar'+(h.score===best?' best':'')} key={i}><span>{h.name}</span><span className="track"><motion.span initial={{scaleX:0}} whileInView={{scaleX:h.score/100}} viewport={{once:true}} transition={{duration:.8,ease:EASE,delay:.1+i*.08}}/></span><strong>{h.score.toFixed(2)}%</strong></div>)}</section></div>
 }
 
+/** WhatsApp needs the international number without + or spaces. Ten-digit numbers are Indian mobiles. */
+const whatsapp=phone=>{const digits=phone.replace(/\D/g,'');return 'https://wa.me/'+(digits.length===10?'91'+digits:digits)}
+
+function Mentor({mentor}){
+ if(!mentor)return <section className="card mentor" aria-labelledby="mentor-title"><h3 id="mentor-title">Your mentor</h3><p className="muted">Mentors are being assigned. Yours will appear here.</p></section>
+ return <section className="card mentor" aria-labelledby="mentor-title">
+ <div className="card-head"><h3 id="mentor-title">Your mentor</h3><span className="tag">Assigned</span></div>
+ <p className="mentor-name">{mentor.name}</p>
+ <ul className="mentor-contact">
+ {mentor.phone&&<li><Phone size={16} strokeWidth={1.5} aria-hidden/><a className="link" href={'tel:'+mentor.phone.replace(/[^\d+]/g,'')}>{mentor.phone}</a><a className="link" href={whatsapp(mentor.phone)} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} strokeWidth={1.5} aria-hidden/>WhatsApp</a></li>}
+ {mentor.email&&<li><Mail size={16} strokeWidth={1.5} aria-hidden/><a className="link" href={'mailto:'+mentor.email}>{mentor.email}</a></li>}
+ </ul></section>
+}
+
 function Info({db,account}){
  const me=rankings(db).find(r=>r.student)||{}
  return <div className="wrap page">
  <Sdk account={account}/>
  <div className="profile"><div><h2>{account.full_name||account.display_name||account.email}</h2><p className="muted">{[account.email,account.roll_number].filter(Boolean).join(" · ")}</p></div><a className="btn" href="#submit">New submission <ArrowRight size={18} strokeWidth={1.5}/></a></div>
+ <Mentor mentor={db.mentor!==undefined?db.mentor:account.mentor}/>
  {db.job&&<p role="status">{db.job.status} {db.job.status==='QUEUED'?' · '+db.job.ahead+' ahead':''}</p>}
  <Stagger now delay={.1} className="stats">{[['Best score',me.score,2,0,'percent · active split'],['Rank',me.rank,0,2,'of '+rankings(db).length],['Submissions',db.history.length,0,0,'total']].map(([label,n,dec,pad,unit])=><Item key={label}><span className="caps">{label}</span><strong className="pixel">{n==null?"—":<Count value={n} decimals={dec} pad={pad}/>}</strong><span className="unit">{unit}</span></Item>)}</Stagger>
  <Reveal><Progress history={db.history}/></Reveal>

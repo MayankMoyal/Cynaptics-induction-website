@@ -7,6 +7,7 @@ import { AdminTitle } from '../AdminApp'
 import { useConfirm } from '../components/Confirm'
 import { ActionMenu, DataTable } from '../components/DataTable'
 import { cell, useAdminData, type Row } from '../lib'
+import { MentorForm } from './Mentors'
 
 export const isProtected = (r: Row) => r.role === 'super_admin'
 
@@ -40,6 +41,7 @@ function Profile({ u }: { u: Row }) {
       <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1">
         {Object.entries(u).map(([k, v]) => <div key={k} className="contents"><dt className="font-mono text-xs text-muted">{k}</dt><dd className="break-all font-mono text-xs">{k==='role'?roleLabel(v):cell(v)}</dd></div>)}
       </dl>
+      {!isProtected(u) && u.role === 'student' && <MentorForm uid={uid} />}
       {isProtected(u) ? <p className="flex items-center gap-2 rounded-md border border-line bg-white p-3"><Lock className="h-4 w-4" aria-hidden /> Owner account: protected, no actions</p> : <UserActions uid={uid} />}
       <Joined title="Submissions" rows={byUid(subs.data?.rows)} cols={['id', 'status', 'public_score', 'held', 'refunded', 'created_at']} />
       <Joined title="Notes" rows={byUid(notes.data?.rows)} cols={['created_at', 'actor', 'text', 'note', 'body']} />

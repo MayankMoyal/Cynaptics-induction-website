@@ -82,6 +82,33 @@ with tempfile.TemporaryDirectory(dir=root / "runtime/tmp") as folder:
         }
         assert send.call_count == 3 and sleep.call_args.args[0] >= 4
     client.close()
+
+    def login_link(advertised, **options):
+        """Return the approval link login opens, stopping at the first exchange."""
+        c = Client("https://api.example.org", state=tmp / "portal", progress=lambda m: None, **options)
+        c._loaded = True
+        replies = iter([
+            httpx.Response(200, json={"device": "d" * 43, "code": "ABCDEF123456", "portal": advertised}),
+            httpx.Response(401, json={"error": {"message": "Login denied"}}),
+        ])
+        opened = []
+        with (
+            patch.object(c.http, "request", side_effect=lambda *a, **k: next(replies)),
+            patch("webbrowser.open", opened.append),
+            patch("time.sleep"),
+        ):
+            try:
+                c.login()
+            except Error:
+                pass
+        c.close()
+        return opened[0]
+
+    code = "/?sdk=ABCDEF123456#info"
+    assert login_link("https://example.org/repo/") == "https://example.org/repo" + code
+    assert login_link(None) == "https://api.example.org" + code
+    assert login_link("http://attacker.example") == "https://api.example.org" + code
+    assert login_link("https://example.org/repo", portal="https://own.example") == "https://own.example" + code
 print(
-    "Wheel source parity, secret patterns, offline validation, traversal rejection and retry timing passed"
+    "Wheel source parity, secret patterns, offline validation, traversal rejection, retry timing and portal discovery passed"
 )

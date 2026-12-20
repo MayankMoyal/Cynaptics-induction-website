@@ -2,6 +2,10 @@
 import os
 import time
 import asyncio
+import datetime
+import ipaddress
+import json
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 
 import firebase_admin
@@ -12,7 +16,6 @@ from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import Response
-import orjson
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, EmailStr, Field, TypeAdapter
 from sqlalchemy import URL, event, text
@@ -22,11 +25,24 @@ from starlette.exceptions import HTTPException as HTTPError
 from .config import settings as cfg
 
 
-class ORJSONResponse(Response):
+def _encode(value):
+    if isinstance(value,(datetime.datetime,datetime.date,datetime.time)):
+        return value.isoformat()
+    if isinstance(value,(bytes,bytearray)):
+        return value.decode()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def dumps(content) -> bytes:
+    """Compact UTF-8 JSON. The standard library replaces orjson (unpatched CVEs, see docs/DECISIONS.md)."""
+    return json.dumps(content,separators=(",",":"),ensure_ascii=False,allow_nan=False,default=_encode).encode()
+
+
+class JSONBody(Response):
     media_type = "application/json"
 
     def render(self, content):
-        return orjson.dumps(content,option=orjson.OPT_NON_STR_KEYS)
+        return dumps(content)
 
 db = create_async_engine(URL.create("sqlite+aiosqlite", database=cfg.database_path))
 prefix = "/api/v1"
@@ -59,6 +75,9 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("Choose production Firebase and super administrator settings")
         if not cfg.frontend_origin.startswith("https://"):
             raise RuntimeError("Production requires an HTTPS frontend origin")
+        portal = urlsplit(cfg.portal or "")
+        if f"{portal.scheme}://{portal.netloc}" != cfg.frontend_origin or portal.query or portal.fragment:
+            raise RuntimeError("PORTAL_URL must be a page on FRONTEND_ORIGIN")
         if not cfg.competition_start or not cfg.competition_end or cfg.competition_start>=cfg.competition_end:
             raise RuntimeError("Set valid competition start and end times")
         if not 2<=len(cfg.classes)<=256 or len(set(cfg.classes))!=len(cfg.classes):
@@ -105,7 +124,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan, openapi_url="/openapi.json" if cfg.development else None,
-              default_response_class=ORJSONResponse)
+              default_response_class=JSONBody)
 app.add_middleware(CORSMiddleware, allow_origins=[cfg.frontend_origin],
                    allow_methods=["GET","PUT","POST","DELETE","PATCH"],
                    allow_headers=["Authorization","Content-Type","If-None-Match"],expose_headers=["ETag","Retry-After"])
@@ -114,7 +133,7 @@ app.add_middleware(GZipMiddleware)
 
 @app.exception_handler(HTTPError)
 async def error(request, exc):
-    return ORJSONResponse({"error":{"code":str(exc.status_code),"message":exc.detail,"details":{}}}, status_code=exc.status_code,headers=exc.headers)
+    return JSONBody({"error":{"code":str(exc.status_code),"message":exc.detail,"details":{}}}, status_code=exc.status_code,headers=exc.headers)
 
 
 @app.exception_handler(RequestValidationError)
@@ -128,7 +147,27 @@ async def invalid(request,exc):
         }
         for issue in errors:
             issue["message"]=hints.get(issue["field"][-1],"Check the profile fields and try again.")
-    return ORJSONResponse({"error":{"code":"VALIDATION","message":errors[0]["message"],"details":errors}},status_code=422)
+    return JSONBody({"error":{"code":"VALIDATION","message":errors[0]["message"],"details":errors}},status_code=422)
+
+
+INGRESS_HEADER = {"tunnel": "cf-connecting-ip", "caddy": "x-forwarded-for"}
+
+
+def client_ip(request: Request) -> str:
+    """Real client address. Without this every student shares the tunnel's address.
+
+    The API port is published on loopback only, so the ingress is the only remote caller.
+    Cloudflare sets CF-Connecting-IP itself, and Caddy replaces X-Forwarded-For with the peer it saw.
+    """
+    peer = request.client.host if request.client else ""
+    header = INGRESS_HEADER.get(cfg.public_access_mode)
+    if header:
+        value = request.headers.get(header, "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(value))
+        except ValueError:
+            pass
+    return peer
 
 
 async def identity(request: Request) -> dict:
@@ -148,11 +187,13 @@ async def identity(request: Request) -> dict:
     if claims.get("email_verified") is not True or claims.get("firebase",{}).get("sign_in_provider") != "google.com":
         raise HTTPException(403,"Verified Google account required")
     params = {"uid":claims["sub"],"email":email}
-    async with request.app.state.limits.begin() as conn:
-        await conn.execute(text("BEGIN IMMEDIATE"))
-        await bucket(conn,"uid:"+params["uid"],cfg.api_per_minute,60)
-        await bucket(conn,"ip:"+request.client.host,cfg.api_per_minute*20,60)
-        if request.url.path.endswith("/uploads/init"):
+    # Per-minute limits stay in this worker's memory: a shared SQLite write on every request
+    # serializes all workers and stalls the portal when hundreds of students arrive together.
+    minute.take("uid:"+params["uid"],cfg.api_per_minute)
+    minute.take("ip:"+client_ip(request),cfg.ip_per_minute)
+    if request.url.path.endswith("/uploads/init"):
+        async with request.app.state.limits.begin() as conn:
+            await conn.execute(text("BEGIN IMMEDIATE"))
             await bucket(conn,"upload:"+params["uid"],cfg.uploads_per_hour,3600)
     async with db.begin() as conn:
         admin = await conn.scalar(text("SELECT 1 FROM admins WHERE email=:email"),params)
@@ -176,6 +217,28 @@ async def identity(request: Request) -> dict:
         if hasattr(request.state,"sdk_id"):
             sdk.student(result)
         return result
+
+
+class MinuteBuckets:
+    """Token buckets per worker process. Each worker enforces the full limit, so a client spread
+    across WEB_CONCURRENCY workers can reach at most that multiple. Hourly limits stay in SQLite."""
+    def __init__(self, period=60):
+        self.period, self.state, self.checked = period, {}, time.monotonic()
+
+    def take(self, key, limit):
+        now = time.monotonic()
+        tokens, updated = self.state.get(key, (limit, now))
+        tokens = min(limit, tokens + (now - updated) * limit / self.period)
+        if tokens < 1:
+            raise HTTPException(429, "Too many requests", headers={"Retry-After": str(int(self.period / max(limit, 1)) + 1)})
+        self.state[key] = (tokens - 1, now)
+        if now - self.checked > self.period:
+            # A bucket idle for a full period is full again and needs no entry.
+            self.checked = now
+            self.state = {k: v for k, v in self.state.items() if now - v[1] < self.period}
+
+
+minute = MinuteBuckets()
 
 
 async def bucket(conn,key,limit,period):
@@ -210,7 +273,8 @@ async def ready():
 
 @app.get(prefix+"/me")
 async def me(user=Depends(identity)):
-    return user
+    async with db.connect() as conn:
+        return dict(user,mentor=await mentors.lookup(conn,user["email"],user["roll_number"]))
 
 
 @app.get(prefix+"/admin/admins")
@@ -239,7 +303,7 @@ async def change_admin(change: Change, request: Request, user=Depends(identity))
     if change.confirmation != email or len(change.reason.strip()) < 10:
         raise HTTPException(400,"Type the email and provide a reason")
     adding = request.method == "PUT"
-    values = dict(email=email,actor=cfg.owner,reason=change.reason,ip=request.client.host,
+    values = dict(email=email,actor=cfg.owner,reason=change.reason,ip=client_ip(request),
                   action="add" if adding else "remove",before="false" if adding else "true",
                   after="true" if adding else "false")
     async with db.begin() as conn:
@@ -253,9 +317,10 @@ async def change_admin(change: Change, request: Request, user=Depends(identity))
     return {"ok":True}
 
 
-from . import submissions, student, admin, sdk, datasets
+from . import submissions, student, admin, sdk, datasets, mentors
 app.include_router(sdk.router,prefix=prefix)
 app.include_router(datasets.router,prefix=prefix)
 app.include_router(submissions.router, prefix=prefix)
 app.include_router(student.router, prefix=prefix)
 app.include_router(admin.router, prefix=prefix)
+app.include_router(mentors.router, prefix=prefix)

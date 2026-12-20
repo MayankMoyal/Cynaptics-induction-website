@@ -63,9 +63,10 @@ export function useCompetition(account,page,revision){
       return
      }
     }
-    const [competition,quota,rows,job,history,announcements,notifications,results]=await Promise.all([
+    const [competition,quota,rows,job,history,announcements,notifications,results,me]=await Promise.all([
      get('competition'),student?get('quota'):null,get('leaderboard'),personal?get('me/status'):null,
-     student&&(personal||local)?get('submissions'):[],student?get('announcements'):[],personal?get('notifications'):[],personal?get('results'):[]
+     student&&(personal||local)?get('submissions'):[],student?get('announcements'):[],personal?get('notifications'):[],personal?get('results'):[],
+     personal?get('me'):null
     ])
     const board=rows.map(r=>({name:r.display_name,score:100*r.score,f1:100*r.macro_f1,rank:r.rank,student:r.display_name===account.display_name}))
     const now=Date.now()/1000
@@ -78,7 +79,7 @@ export function useCompetition(account,page,revision){
      score:h.public_score==null?null:h.public_score*100,f1:h.public_f1==null?null:(h.public_f1*100).toFixed(2),
      error:h.error_code,held:h.held
     }))
-    if(!ctrl.signal.aborted)set({account,page,revision,competition,quota,board,job,history:entries,paused,announcements,notifications,results})
+    if(!ctrl.signal.aborted)set({account,page,revision,competition,quota,board,job,history:entries,paused,announcements,notifications,results,mentor:me?me.mentor:account.mentor})
    }catch(e){
     active=null
     if(!ctrl.signal.aborted)set({account,page,revision,error:e.message})

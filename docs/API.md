@@ -12,8 +12,9 @@ Use /api/v1 as the prefix. Attach a Firebase bearer ID token. Health and readine
 | Administration | GET /admin/overview, /admin/data/{section}, /admin/cases/{id}/evidence |
 | Changes | POST /admin/action/{section}/{target}/{action}, /admin/announcements or /admin/shortlists |
 | Roles | GET, PUT or DELETE /admin/admins |
+| Mentors | POST /admin/mentors/import (CSV text, optional replace), GET /admin/mentors/summary, GET, PUT or DELETE /admin/mentors/user/{uid} |
 
-Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export.
+Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. GET /me and PATCH /me include `mentor` (name, email, phone or null). Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export.
 
 ## Python SDK
 
