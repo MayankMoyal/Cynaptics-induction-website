@@ -42,12 +42,27 @@ def mentor(name, email="", phone=""):
 
 
 def parse(raw):
-    reader = csv.DictReader(io.StringIO(raw.lstrip("\ufeff")))
-    headers = {(h or "").strip().lower() for h in reader.fieldnames or []}
+    try:
+        return parse_rows(csv.DictReader(io.StringIO(raw.lstrip("\ufeff")), strict=True))
+    except csv.Error as exc:
+        raise HTTPException(422, f"Invalid CSV: {exc}") from exc
+
+
+def parse_rows(reader):
+    names = [h.strip().lower() for h in reader.fieldnames or []]
+    headers = set(names)
+    if len(names) != len(headers):
+        raise HTTPException(422, "Use each CSV header only once")
     if "mentor_name" not in headers or not headers & {"student_email", "roll_number"}:
         raise HTTPException(422, "Use the header student_email,roll_number,mentor_name,mentor_phone,mentor_email")
     rows, errors, seen = [], [], set()
-    for line, record in enumerate(reader, start=2):
+    for record in reader:
+        line = reader.line_num
+        if len(rows) + len(errors) >= MAX_ROWS:
+            raise HTTPException(422, f"Import at most {MAX_ROWS} students at a time")
+        if None in record:
+            errors.append({"field": f"line {line}", "message": "More values than column headers"})
+            continue
         r = {(k or "").strip().lower(): (v or "").strip() for k, v in record.items() if isinstance(k, str)}
         if not any(r.values()):
             continue
@@ -57,6 +72,11 @@ def parse(raw):
                 raise ValueError("Give the student's email or roll number")
             if email and not main.institute(email):
                 raise ValueError("Student email must be an @iiti.ac.in address")
+            if email:
+                try:
+                    EMAIL.validate_python(email)
+                except ValidationError:
+                    raise ValueError("Student email is not valid") from None
             if roll and not ROLL.fullmatch(roll):
                 raise ValueError("Roll number uses 3 to 32 letters, numbers or hyphens")
             keys = {("email", email)} if email else set()
@@ -68,8 +88,6 @@ def parse(raw):
                              student_email=email or None, roll_number=roll or None))
         except ValueError as exc:
             errors.append({"field": f"line {line}", "message": str(exc)})
-        if len(rows) > MAX_ROWS:
-            raise HTTPException(422, f"Import at most {MAX_ROWS} students at a time")
     return rows, errors
 
 
@@ -94,7 +112,7 @@ async def bulk(body: Import, request: Request, user=Depends(main.identity)):
     rows, errors = parse(body.csv)
     if errors:
         return main.JSONBody({"error": {"code": "VALIDATION", "message": f"{len(errors)} row(s) need fixing. Nothing was imported.",
-                                        "details": errors[:100]}}, status_code=422)
+                                        "details": errors}}, status_code=422)
     if not rows:
         raise HTTPException(422, "The file has no students")
     async with main.db.begin() as c:

@@ -1,0 +1,35 @@
+name: CLI
+on:
+  push:
+    paths: ['sdk/**', 'shared/**', '.github/workflows/sdk.yml']
+  pull_request:
+    paths: ['sdk/**', 'shared/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    # Students install the wheel the Pages workflow publishes next to the portal; nothing goes to PyPI.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet "setuptools>=70" wheel
+      - run: python sdk/build.py --url https://api.example.org --out dist
+      - name: Install the wheel and smoke-test the CLI
+        shell: bash
+        run: |
+          python -m pip install dist/cynaptics-0.1.0-py3-none-any.whl
+          cynaptics --version
+          cynaptics --help
+          python -m cynaptics validate --offline starter_kit/submission
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: cynaptics-wheel
+          path: dist/

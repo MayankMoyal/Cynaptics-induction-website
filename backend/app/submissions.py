@@ -100,7 +100,13 @@ class Upload(BaseModel):
 @router.post("/uploads/init")
 async def start(body: Upload,user=Depends(identity)):
     async with db.connect() as conn:
-        check_size(body.size_bytes,await check_window(conn))
+        limits = await check_window(conn)
+        check_size(body.size_bytes,limits)
+        # Refuse before the upload rather than after it. Admission repeats both checks atomically.
+        if await conn.scalar(text(f"SELECT 1 FROM submissions WHERE user_id=:uid AND status IN {active}"),{"uid":user["uid"]}):
+            raise HTTPException(409,"Submission in progress")
+        if await remaining(conn,user["uid"],limits)<=0:
+            raise HTTPException(429,"Submission limit reached")
     if not user["display_name"] or user["status"]!="active":
         raise HTTPException(403,"Active completed profile required")
     if (await to_thread.run_sync(shutil.disk_usage,scratch)).free < cfg.min_free_disk_gb*1024**3+2*body.size_bytes:

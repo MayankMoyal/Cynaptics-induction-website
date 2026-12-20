@@ -40,6 +40,7 @@ def test_ingress(services):
     ("CLASSES",'["x","z"]'), ("SUPER_ADMIN_EMAIL","owner@iiti.ac.in"),
     ("PORTAL_URL","https://other.example/"), ("PORTAL_URL","https://example.org.evil/"),
     ("PORTAL_URL","https://example.org/?sdk=1"),
+    ("PUBLIC_ACCESS_MODE", "api"),
 ])
 def test_invalid_config(services,key,value):
     services["api"]["environment"][key] = value

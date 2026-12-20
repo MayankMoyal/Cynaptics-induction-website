@@ -1,6 +1,5 @@
 import hashlib
 import json
-import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
@@ -54,6 +53,8 @@ async def competition_stats(response: Response):
         "limit": limits["quota"],
         "hours": limits["submission_window_hours"],
         "max_zip_mb": limits["max_zip_mb"],
+        # Lets the CLI find the portal (approval page, starter kit) from the API address alone.
+        "portal": main.cfg.portal,
     }
 
 

@@ -9,6 +9,7 @@ import { ErrorPanel, Spinner } from '../../components/ui'
 import { usePollInterval } from '../../lib/activity'
 import { color, font } from '../../tokens'
 import { AdminTitle } from '../AdminApp'
+import { useMentorSummary } from './Mentors'
 import { cell, SEVERITY_ORDER } from '../lib'
 
 interface OverviewData {
@@ -27,6 +28,7 @@ const n = (v: number) => v.toLocaleString('en-IN')
 
 export default function Overview() {
   const interval = usePollInterval()
+  const mentors = useMentorSummary()
   const q = useQuery<OverviewData, ApiError>({ queryKey: ['admin', 'overview'], queryFn: () => api.get('/admin/overview'), refetchInterval: interval })
   if (q.isPending) return <Spinner />
   if (q.error) return <ErrorPanel error={q.error} onRetry={() => q.refetch()} />
@@ -62,6 +64,15 @@ export default function Overview() {
           </m.div>
         ))}
       </div>
+      <Link to="/admin/mentors" className="panel flex flex-wrap items-center justify-between gap-3 p-5">
+        <span className="panel-title">Mentors</span>
+        <span className="text-sm text-navy-500">
+          {mentors.data
+            ? `${n(mentors.data.assigned)} assignments · ${n(mentors.data.waiting)} waiting for sign-in · ${n(mentors.data.without)} students without a mentor`
+            : mentors.isError ? 'Mentor counts unavailable' : 'Loading mentor counts…'}
+        </span>
+        <span className="inline-flex items-center gap-1 text-sm font-medium">Manage mentors <ArrowRight className="h-4 w-4" aria-hidden /></span>
+      </Link>
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="panel p-5 lg:col-span-2">
           <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">

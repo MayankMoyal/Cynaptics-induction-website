@@ -339,7 +339,7 @@ form.registration{display:grid;gap:16px;max-width:min(560px,92vw);padding:clamp(
  .podium li{padding:12px 0}
  .podium li+li{border-left:0;border-top:1px dashed var(--navy700)}
  .submit{grid-template-columns:1fr}
- .guide{grid-template-columns:1fr;gap:0}
+ .guide{grid-template-columns:minmax(0,1fr);gap:0}
  .toc{display:none}
 }
 @media(max-width:860px){

@@ -31,6 +31,10 @@ async def initialize(conn):
         version TEXT PRIMARY KEY, sha256 TEXT, size INTEGER, etag TEXT, created INTEGER)""",
     ):
         await conn.execute(text(sql))
+    columns = {row[1] for row in await conn.execute(text("PRAGMA table_info(sdk_pairs)"))}
+    if "grant_hash" not in columns:
+        # Browser logins hand a one-time grant to the CLI on the same computer.
+        await conn.execute(text("ALTER TABLE sdk_pairs ADD COLUMN grant_hash TEXT"))
 
 
 def digest(value):
@@ -42,28 +46,31 @@ def enabled():
         raise HTTPException(503, "SDK access paused")
 
 
-def student(user):
-    if (
-        user["role"] != "student"
-        or user["status"] != "active"
-        or not all(user[k] for k in ("display_name", "roll_number", "full_name"))
-    ):
-        raise HTTPException(
-            403, "Complete your active student profile in the portal first"
-        )
+def student(user, profile=True):
+    if user["role"] != "student" or user["status"] != "active":
+        raise HTTPException(403, "The CLI is for active student accounts")
+    if profile and not all(user[k] for k in ("display_name", "roll_number", "full_name")):
+        raise HTTPException(403, "Complete your profile first: run cynaptics profile")
+
+
+# Everything a student can do in the portal, and nothing an organiser can.
+SDK_ROUTES = {
+    "GET": r"/(me|competition|quota|leaderboard(/me)?|me/status|submissions(/\d+(/report|/logs)?)?"
+           r"|sdk/dataset|sdk/sessions|announcements|notifications|results)",
+    "PATCH": r"/me",
+    "POST": r"/((announcements|notifications)/\d+/read|sdk/logout)",
+    "DELETE": r"/sdk/sessions/[a-f0-9]{32}",
+}
 
 
 async def claims(request, token):
     enabled()
     path = request.url.path.removeprefix(main.prefix)
-    allowed = request.method == "GET" and re.fullmatch(
-        r"/(me|competition|quota|leaderboard(/me)?|me/status|submissions(/\d+)?|sdk/dataset)",
-        path,
-    )
+    allowed = re.fullmatch(SDK_ROUTES.get(request.method, "(?!)"), path)
     if path.startswith("/uploads/"):
         if os.getenv("SDK_UPLOADS", "1") != "1" and request.method != "GET":
             raise HTTPException(503, "SDK uploads paused")
-    elif not allowed and path != "/sdk/logout":
+    elif not allowed:
         raise HTTPException(403, "Student SDK access only")
     async with main.db.connect() as c:
         row = (
@@ -118,15 +125,21 @@ async def start():
 class Approval(BaseModel):
     code: str = Field(pattern="^[A-F0-9]{12}$")
     approve: bool
+    # Automatic browser login: the portal passes the returned grant to the CLI's loopback
+    # listener, and exchange requires it. A login link sent by someone else cannot complete,
+    # because the grant only ever reaches 127.0.0.1 on the computer running the browser.
+    loopback: bool = False
 
 
 @router.post("/sdk/approve")
 async def approve(body: Approval, request: Request, user=Depends(main.identity)):
     enabled()
-    student(user)
+    # The CLI can complete the profile itself after this first approval.
+    student(user, profile=False)
+    grant = secrets.token_urlsafe(32) if body.approve and body.loopback else None
     async with main.db.begin() as c:
         sql = (
-            "UPDATE sdk_pairs SET uid=:uid,email=:email,signed=:signed"
+            "UPDATE sdk_pairs SET uid=:uid,email=:email,signed=:signed,grant_hash=:grant"
             if body.approve
             else "DELETE FROM sdk_pairs"
         )
@@ -137,11 +150,12 @@ async def approve(body: Approval, request: Request, user=Depends(main.identity))
                 uid=user["uid"],
                 email=user["email"],
                 signed=request.state.signed,
+                grant=grant and digest(grant),
             ),
         )
         if not result.rowcount:
             raise HTTPException(409, "Request expired or already used")
-    return {"approved": body.approve}
+    return {"approved": body.approve, **({"grant": grant} if grant else {})}
 
 
 class Secret(BaseModel):
@@ -165,8 +179,12 @@ async def issue(c, uid, email, signed, label):
     return {"secret": secret}
 
 
+class Exchange(Secret):
+    grant: str = Field(default="", max_length=128)
+
+
 @router.post("/sdk/exchange", dependencies=[Depends(limit)])
-async def exchange(body: Secret):
+async def exchange(body: Exchange):
     async with main.db.begin() as c:
         await c.execute(text("BEGIN IMMEDIATE"))
         params = dict(d=digest(body.secret))
@@ -178,7 +196,9 @@ async def exchange(body: Secret):
         ).first()
         if not row:
             raise HTTPException(401, "Login denied, expired or already used")
-        if not row.uid:
+        if not row.uid or (
+            row.grant_hash and not secrets.compare_digest(digest(body.grant), row.grant_hash)
+        ):
             return {"pending": True}
         await c.execute(text("DELETE FROM sdk_pairs WHERE device=:d"), params)
         return await issue(c, row.uid, row.email, row.signed, "Browser login")
@@ -226,7 +246,7 @@ async def refresh(body: Secret):
             await c.execute(
                 text("""SELECT s.* FROM sdk_sessions s JOIN users u
             ON u.uid=s.uid AND u.email=s.email WHERE s.secret=:key AND s.expires>unixepoch()
-            AND u.status='active' AND u.display_name IS NOT NULL
+            AND u.status='active'
             AND s.email!=:owner AND NOT EXISTS(SELECT 1 FROM admins WHERE email=s.email)"""),
                 dict(key=digest(body.secret), owner=main.cfg.owner or ""),
             )

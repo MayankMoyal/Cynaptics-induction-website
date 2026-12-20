@@ -39,6 +39,10 @@ def test_mentor_assignments(tmp_path, monkeypatch):
         r = c.post("/api/v1/admin/mentors/import", json=dict(csv=bad, reason=reason), headers=h(ADMIN))
         assert r.status_code == 422
         assert [d["field"] for d in r.json()["error"]["details"]] == ["line 3", "line 4"]
+        many_bad = "student_email,mentor_name,mentor_phone\n\n" + "bad email@iiti.ac.in,Asha,9876543210\n" * 101
+        r = c.post("/api/v1/admin/mentors/import", json=dict(csv=many_bad, reason=reason), headers=h(ADMIN))
+        assert r.status_code == 422
+        assert [d["field"] for d in r.json()["error"]["details"]] == [f"line {i}" for i in range(3, 104)]
         assert c.get("/api/v1/admin/mentors/summary", headers=h(ADMIN)).json()["assigned"] == 0
 
         good = "\ufeffstudent_email,roll_number,mentor_name,mentor_phone,mentor_email\n" \

@@ -1,4 +1,15 @@
+# Store text with LF in the repository; Git converts on Windows checkouts as configured.
+* text=auto
 *.sh text eol=lf
 *.py text eol=lf
 *.yml text eol=lf
+*.service text eol=lf
+Caddyfile text eol=lf
 *.ps1 text eol=crlf
+
+*.png binary
+*.jpg binary
+*.woff binary
+*.zip binary
+*.bin binary
+*.whl binary

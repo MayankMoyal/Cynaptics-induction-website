@@ -115,7 +115,7 @@ def check():
             competition,quota=call("competition"),call("quota")
             assert call("competition/stats",None)=={
                 "end":competition["end"],"ranked_students":0,"max_zip_mb":competition["max_zip_mb"],
-                "limit":quota["limit"],"hours":quota["hours"]}
+                "limit":quota["limit"],"hours":quota["hours"],"portal":None}
             def set_limit(key,value,role="owner",expected=200):
                 call(f"admin/action/settings/{key}/set",role,"POST",expected,
                      json=dict(value=str(value),confirmation=key,reason="Check live submission rules"))

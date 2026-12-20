@@ -1,7 +1,6 @@
 """Dispatcher-only Docker integration. Never mount labels, secrets or the socket into jobs."""
 import json
 import os
-import shutil
 import time
 import uuid
 from pathlib import Path

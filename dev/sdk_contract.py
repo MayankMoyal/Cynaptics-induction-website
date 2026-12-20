@@ -14,8 +14,12 @@ def check_sdk(call, client, root):
     from types import SimpleNamespace
     import sys
 
+    from urllib.parse import parse_qs, urlsplit
+    from urllib.request import urlopen
+
     def approve(link):
-        code = link.split("sdk=")[1].split("#")[0]
+        # A browser that cannot open: the CLI falls back to the link and code.
+        code = parse_qs(urlsplit(link).query)["sdk"][0]
         call("sdk/approve", method="POST", json=dict(code=code, approve=True))
 
     # Simulate the browser while exercising the installed client's login loop.
@@ -31,6 +35,33 @@ def check_sdk(call, client, root):
         interactive._access = "cyn_expired"
         assert interactive.me()["name"] == "Tester"
         interactive.logout()
+    # Automatic browser login, like the website: signing in approves, and the grant reaches
+    # only the CLI's listener on 127.0.0.1. Without the grant the pairing never completes.
+    pair = call("sdk/start", None, "POST")
+    grant = call("sdk/approve", method="POST", json=dict(code=pair["code"], approve=True, loopback=True))["grant"]
+    for wrong in ("", "x" * 43):
+        assert call("sdk/exchange", None, "POST", json=dict(secret=pair["device"], grant=wrong))["pending"]
+    assert "secret" in call("sdk/exchange", None, "POST", json=dict(secret=pair["device"], grant=grant))
+
+    def browser(link):
+        q = parse_qs(urlsplit(link).query)
+        port, state = q["cli"][0], q["state"][0]
+        got = call("sdk/approve", method="POST", json=dict(code=q["sdk"][0], approve=True, loopback=True))
+        try:
+            urlopen(f"http://127.0.0.1:{port}/callback?state=wrong-state-value-x&grant={got['grant']}")
+        except Exception as exc:
+            assert getattr(exc, "code", None) == 400
+        else:
+            raise AssertionError("Callback accepted the wrong state")
+        with urlopen(f"http://127.0.0.1:{port}/callback?state={state}&grant={got['grant']}") as page:
+            assert b"signed in to the Cynaptics CLI" in page.read()
+        return True
+
+    auto = cynaptics.Client("http://127.0.0.1", http=client, state=root / "auto")
+    auto._loaded = True
+    with patch("webbrowser.open", side_effect=browser), patch.object(auto, "_store"):
+        assert auto.login()["display_name"] == "Tester"
+    auto.logout()
     denied = call("sdk/start", None, "POST")
     call("sdk/approve", method="POST", json=dict(code=denied["code"], approve=False))
     call("sdk/exchange", None, "POST", 401, json=dict(secret=denied["device"]))
@@ -60,14 +91,21 @@ def check_sdk(call, client, root):
     with patch("app.datasets.storage") as storage:
         call("sdk/dataset", expected=404)
         storage.assert_not_called()
-    for path in ("admin/overview", "sdk/sessions"):
+    # The CLI reaches every student action in the portal and nothing an organiser can do.
+    for path, method in (("admin/overview", "GET"), ("admin/mentors/summary", "GET"),
+                         ("sdk/colab", "POST"), ("sdk/approve", "POST"), ("me/status", "DELETE")):
         try:
-            sdk._api(path)
+            sdk._api(path, method, retry=False, json={})
         except cynaptics.Error as exc:
-            assert exc.status == 403
+            assert exc.status in (403, 405), (path, exc.status)
         else:
             raise AssertionError(path)
     assert sdk.history() == [] and sdk.leaderboard() == []
+    assert any(s["label"] == "Browser login" for s in sdk.sessions())
+    assert sdk.profile(display_name="Tester")["display_name"] == "Tester"
+    assert sdk.competition()["classes"] and sdk.quota()["limit"] >= 1
+    assert isinstance(sdk.announcements(), list) and isinstance(sdk.notifications(), list)
+    assert isinstance(sdk.results(), list)
     call("admin/datasets", "admin", expected=403)
     call("admin/datasets", expected=404)
     blob = io.BytesIO()
@@ -163,6 +201,8 @@ def check_recovery(call, client, root, data):
         len(sdk.history()) == count + 1 and call("quota")["remaining"] == attempts - 1
     )
     assert sdk.status(receipt["id"], watch=True)["status"] == "COMPLETED"
+    assert "accuracy" in sdk.report(receipt["id"])["report"]
+    assert sdk.logs(receipt["id"])["stage"] == "COMPLETED"
     assert sdk.leaderboard()[0]["rank"] == 1
     sdk.logout()
     print(

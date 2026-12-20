@@ -65,7 +65,10 @@ def exclude(name):
 
 @contextmanager
 def archive(source):
-    source = Path(source).resolve(strict=True)
+    try:
+        source = Path(source).resolve(strict=True)
+    except FileNotFoundError:
+        raise Error(f"No folder or ZIP at {source}") from None
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         target = root / "solution.zip"
@@ -166,6 +169,17 @@ def unpack(path, dest):
 
 
 class Transfers:
+    # Progress hooks. The CLI draws bars and a live pipeline; the Python API prints plain lines.
+    def _uploaded(self, sent, total):
+        self.progress(f"Uploaded {sent}/{total} bytes")
+
+    def _downloaded(self, done, total):
+        if done // MB % 32 == 0 or done == total:
+            self.progress(f"Downloaded {done}/{total} bytes")
+
+    def _accepted(self, sid):
+        self.progress(f"Accepted #{sid}")
+
     def validate(self, path="./solution", offline=False) -> dict:
         limits = {}
         if self.url and not offline:
@@ -173,7 +187,8 @@ class Transfers:
                 limits = self._api(
                     "competition/stats", auth=False, retry=False, timeout=5
                 )
-                if self._access or self._secret:
+                # A saved login lets validate use the live limits, same as submit.
+                if self._access or self._load():
                     limits = self._api("competition", retry=False, timeout=5)
             except Error:
                 pass
@@ -182,6 +197,8 @@ class Transfers:
 
     def submit(self, path="./solution", watch=False) -> dict:
         user = self._api("me")
+        if not user.get("display_name"):
+            raise Error("Complete your profile first: run cynaptics profile")
         limits = self._api("competition")
         self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
         with archive(path) as z:
@@ -194,7 +211,7 @@ class Transfers:
             state = self.state / (key + ".json")
             with FileLock(str(state) + ".lock", timeout=2):
                 receipt = self._send(z, state)
-        self.progress(f"Accepted #{receipt['id']}")
+        self._accepted(receipt["id"])
         return self.status(receipt["id"], watch=True) if watch else receipt
 
     def _send(self, z, state):
@@ -236,7 +253,7 @@ class Transfers:
                 if n not in received:
                     stream.seek(pos)
                     self._api(f"{route}/chunks/{n}", "PUT", content=stream.read(step))
-                    self.progress(f"Uploaded {min(size, pos + step)}/{size} bytes")
+                    self._uploaded(min(size, pos + step), size)
         receipt = self._api(route + "/complete", "POST", timeout=600)
         state.unlink(missing_ok=True)
         return receipt
@@ -308,8 +325,7 @@ class Transfers:
                             if f.tell() + len(block) > data["size"]:
                                 raise Error("Dataset exceeds advertised size")
                             f.write(block)
-                            if f.tell() // MB % 32 == 0:
-                                self.progress(f"Downloaded {f.tell()} bytes")
+                            self._downloaded(f.tell(), data["size"])
             except httpx.HTTPError:
                 continue
         if not partial.exists() or partial.stat().st_size != data["size"]:

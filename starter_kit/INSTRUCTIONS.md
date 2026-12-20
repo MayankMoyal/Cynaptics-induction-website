@@ -12,7 +12,7 @@ Keep manifest.yaml, requirements.txt, predictor.py and weights/ together. Option
 
 Default limits are 300 MB compressed, 1500 MB expanded, 500 MB of weights and 200 entries. Avoid nested archives, datasets, notebooks, absolute paths and symbolic links. Use only source, configuration, documentation and supported model files.
 
-On Windows select the submission folder and choose Compress to ZIP. On macOS use Finder’s Compress command. On Linux run `zip -r submission.zip submission`. A single wrapper folder is accepted. Run the checker against the final zip.
+On Windows select the submission folder and choose Compress to ZIP. On macOS use Finder’s Compress command. On Linux run `zip -r submission.zip submission`. A single wrapper folder is accepted. Run the checker against the final zip. With the Cynaptics CLI you can skip the manual zip: `cynaptics validate submission` runs the quick static check and `cynaptics submit submission` packs, uploads and follows the folder.
 
 ## Fair play and FAQ
 

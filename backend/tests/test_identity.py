@@ -72,11 +72,21 @@ def test_identity(tmp_path, monkeypatch):
         saved=c.patch("/api/v1/me",headers=student_headers,json=dict(profile,display_name=" Tester "))
         assert saved.status_code==200 and saved.json()["display_name"]=="Tester"
         uploads = "/api/v1/uploads/"
-        for status in (202,409):
-            key = c.post(uploads+"init",headers=student_headers,json={"size_bytes":len(data.getvalue())}).json()["id"]
-            assert c.put(uploads+key+"/chunks/0",headers=student_headers,content=data.getvalue()).status_code==200
-            result = c.post(uploads+key+"/complete",headers=student_headers)
-            assert result.status_code==status, result.text
+        key = c.post(uploads+"init",headers=student_headers,json={"size_bytes":len(data.getvalue())}).json()["id"]
+        assert c.put(uploads+key+"/chunks/0",headers=student_headers,content=data.getvalue()).status_code==200
+        result = c.post(uploads+key+"/complete",headers=student_headers)
+        assert result.status_code==202, result.text
+        # One job at a time: a second upload is refused before any bytes are sent.
+        again = c.post(uploads+"init",headers=student_headers,json={"size_bytes":len(data.getvalue())})
+        assert again.status_code==409 and "in progress" in again.text
+        with sqlite3.connect(path) as writer:
+            writer.execute("UPDATE submissions SET status='COMPLETED'")
+            writer.execute("UPDATE users SET extra_submissions=-2 WHERE uid=?",(student,))
+        # No quota left: also refused before the upload.
+        spent = c.post(uploads+"init",headers=student_headers,json={"size_bytes":len(data.getvalue())})
+        assert spent.status_code==429 and "limit reached" in spent.text
+        with sqlite3.connect(path) as writer:
+            writer.execute("UPDATE users SET extra_submissions=0 WHERE uid=?",(student,))
         assert c.get("/api/v1/quota",headers=student_headers).json()["remaining"]==2
         assert c.get("/api/v1/admin/overview",headers=student_headers).status_code==404
         board = c.get("/api/v1/leaderboard",headers=student_headers)

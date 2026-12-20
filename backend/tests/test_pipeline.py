@@ -1,7 +1,5 @@
-import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from alembic.config import Config
 from alembic import command

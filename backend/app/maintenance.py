@@ -1,7 +1,6 @@
 """API-owned evidence and online SQLite backups."""
 import asyncio
 import logging
-import os
 from pathlib import Path
 import shutil
 import sqlite3

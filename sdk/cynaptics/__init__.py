@@ -22,6 +22,18 @@ def __getattr__(name):
         "history",
         "leaderboard",
         "me",
+        "profile",
+        "competition",
+        "quota",
+        "report",
+        "logs",
+        "announcements",
+        "notifications",
+        "results",
+        "mark_read",
+        "sessions",
+        "revoke",
+        "init",
     }:
         if _default is None:
             _default = Client()

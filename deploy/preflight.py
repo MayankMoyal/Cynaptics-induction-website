@@ -66,7 +66,8 @@ def check(services):
     require(not cores(api["cpuset"]) & cores(worker["STUDENT_CORES"]), "Overlapping web and student CPUs")
     require(re.fullmatch(r"\d+(,\d+)*", worker["GPU_DEVICES"]), "Specify GPU indices")
     require(("tunnel" in services) != ("caddy" in services), "Select exactly one ingress profile")
-    require(env.get("PUBLIC_ACCESS_MODE", "tunnel" if "tunnel" in services else "caddy") in services,
+    ingress = "tunnel" if "tunnel" in services else "caddy"
+    require(env.get("PUBLIC_ACCESS_MODE", ingress) == ingress,
             "PUBLIC_ACCESS_MODE must match the ingress profile so client addresses are read correctly")
     if "tunnel" in services:
         require(services["tunnel"]["environment"]["TUNNEL_TOKEN"].strip(), "Missing tunnel token")

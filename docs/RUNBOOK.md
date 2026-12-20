@@ -11,3 +11,7 @@ Pause submissions and stop all writers. Preserve the original database, WAL and 
 ## Correct labels
 
 Pause uploads and the queue, wait for jobs to finish, back up the old truth and vectors, and replace the configured CSV on the server. Recreate the evaluator bind mount after an atomic file replacement. Set rescore to the corrected file’s lowercase SHA-256. The worker verifies the ID list and class order before calculating new metrics. Verify dataset_sha256 and any rescore_error before resuming. Changing the image IDs or class ordering requires a separate migration.
+
+## Student help
+
+A student whose CLI says "Cannot reach the Cynaptics server" should open the portal first. If the portal works, check SDK_ENABLED and the tunnel. A lost or shared laptop: revoke the session under SDK sessions on the student's My info, or ask them to run `cynaptics sessions` and `cynaptics logout`. Mentor changes take effect on the student's next refresh. Import a corrected CSV or edit one student under Mentors.

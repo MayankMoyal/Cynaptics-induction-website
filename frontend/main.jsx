@@ -12,7 +12,7 @@ import {motion,AnimatePresence,MotionConfig} from 'framer-motion'
 import {Reveal,Stagger,Item,Count,page as pageMotion,SPRING,EASE} from './motion'
 import {sampleResults} from './sampleResults'
 import {useCompetition,useCompetitionStats,Registration,Updates,Report} from './connected'
-import {Sdk} from './Sdk'
+import {Sdk,cliLogin} from './Sdk'
 import {clearSessionCache,setUnauthorizedHandler} from './console/api'
 import {uploadSubmission,inspectZip} from './console/lib/upload'
 const rankings=db=>db.board||[]
@@ -112,8 +112,12 @@ function Board({db}){
  <div className="card table"><table><thead><tr><th>Rank</th><th>Participant</th><th className="num">Accuracy</th><th className="num">Macro F1</th></tr></thead><tbody key={String(top)}>{list.map((r,i)=>{const you=r.student&&mine;return <motion.tr key={r.rank} className={you?'you':''} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.3,ease:EASE,delay:Math.min(i,10)*.03}}><td className="rank">{String(r.rank).padStart(2,'0')}</td><td>{r.name}{you&&<span className="tag">You</span>}</td><td className="num strong">{r.score.toFixed(2)}%</td><td className="num">{r.f1.toFixed(2)}%</td></motion.tr>})}</tbody></table>{!list.length&&<p className="empty">No matching students</p>}</div></div>
 }
 
-function Command({limit}){
- const command='python check_submission.py submission'+(limit?' --max-zip-mb '+limit:'')
+/** The CLI wheel is published next to the portal, so the install line always points at this site. */
+export const CLI_WHEEL='cynaptics-0.1.0-py3-none-any.whl'
+const cliInstall=()=>'pip install '+new URL(import.meta.env.BASE_URL+CLI_WHEEL,location.href).href
+
+function Command({limit,text,title='starter_kit — zsh'}){
+ const command=text??('python check_submission.py submission'+(limit?' --max-zip-mb '+limit:''))
  const [status,set]=useState('Copy')
  useEffect(()=>{
   if(status==='Copy')return
@@ -124,10 +128,10 @@ function Command({limit}){
   try{await navigator.clipboard.writeText(command);set('Copied')}
   catch{set('Select text to copy')}
  }
- return <Window title="starter_kit — zsh"><div className="command"><code><b>❯</b> {command}</code><button onClick={copy} aria-live="polite">{status==='Copied'?<Check size={16} strokeWidth={1.5}/>:<Copy size={16} strokeWidth={1.5}/>}{status}</button></div></Window>
+ return <Window title={title}><div className="command"><code><b>❯</b> {command}</code><button onClick={copy} aria-live="polite">{status==='Copied'?<Check size={16} strokeWidth={1.5}/>:<Copy size={16} strokeWidth={1.5}/>}{status}</button></div></Window>
 }
 
-const guide=[['task','The challenge'],['package','Prepare your submission'],['check','Run a local check'],['stages','Competition stages'],['faq','Questions']]
+const guide=[['task','The challenge'],['package','Prepare your submission'],['check','Run a local check'],['cli','Use the terminal'],['stages','Competition stages'],['faq','Questions']]
 function About({db}){
  const {stats}=useCompetitionStats()
  const limit=stats?.max_zip_mb ?? db.competition?.max_zip_mb
@@ -140,6 +144,10 @@ function About({db}){
 <Reveal as="section" id="package"><Prompt>tree submission</Prompt><h2>Prepare your submission</h2><p>Train on your own machine or in a notebook. Load the trained weights in <code>Predictor(weights_dir, device)</code>. Your <code>predict(images)</code> method receives a batch of RGB images and should return one label per image in order.</p>
 <Window title="submission.zip"><pre className="tree">{'submission.zip\n├─ manifest.yaml\n├─ predictor.py\n├─ requirements.txt\n├─ weights/\n└─ src/          '}<i># optional</i></pre></Window></Reveal>
 <Reveal as="section" id="check"><Prompt>python check_submission.py</Prompt><h2>Run a local check</h2><p>From the extracted starter kit, run the checker on your own code. Zip the submission folder once it passes.</p><Command limit={limit}/><p className="small">The checker tests the format on your CPU. Your official result comes from the hidden GPU evaluation.</p></Reveal>
+<Reveal as="section" id="cli"><Prompt>cynaptics --help</Prompt><h2>Use the terminal</h2><p>Everything on this site also works from a terminal: sign in, get the starter kit and data, submit, follow your job, read reports, announcements and the leaderboard. Same account, quota and scores. Install it with one line (Python 3.10 or newer):</p>
+<Command text={cliInstall()} title="install — zsh"/>
+<Window title="terminal"><pre className="tree">{'cynaptics login        '}<i># sign in on this site, like the website</i>{'\ncynaptics              '}<i># your dashboard and every command</i>{'\ncynaptics init         '}<i># starter kit in ./cynaptics-starter</i>{'\ncynaptics submit ./cynaptics-starter/submission\ncynaptics whoami       '}<i># rank, best score, quota, mentor</i>{'\ncynaptics leaderboard\ncynaptics --help       '}<i># every command</i></pre></Window>
+<p className="small">If <code>cynaptics</code> is not found after installing, run <code>python -m cynaptics</code> instead. Add <code>--json</code> to any command for scripts.</p></Reveal>
 <Reveal as="section" id="stages"><Prompt>cynaptics timeline</Prompt><h2>Competition stages</h2><Stagger as="ol" className="stages">{[['Open submissions','Compare your scores on the public split'],['Leaderboard freeze','Public rankings stop updating'],['Final results','Private scores determine the shortlist for interviews']].map(([t,d],i)=><Item as="li" key={t}><span className="pixel">{i+1}</span><div><b>{t}</b><p>{d}</p></div></Item>)}</Stagger></Reveal>
 <Reveal as="section" id="faq"><Prompt>cynaptics help</Prompt><h2>Questions</h2>
 {[['How does scoring work?','Accuracy determines rank. Macro F1 breaks ties, followed by the earlier submission. The final ranking uses the hidden private split.'],['What are the limits?','Check Submit for your current quota and ZIP size limit. Only one job can be active at a time.'],['Who can participate?','First-year students at IIT Indore with a verified institute Google account. Submit your own work.']].map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={18} strokeWidth={1.5}/></summary><p>{a}</p></details>)}
@@ -152,6 +160,7 @@ function SignIn({onLogin,error}){
  <motion.div initial={{opacity:0,y:24,scale:.98}} animate={{opacity:1,y:0,scale:1}} transition={{duration:.5,ease:EASE}} className="signin-wrap"><Window title="cynaptics — login" className="signin-term" footer={<><span># institute accounts only</span><span>@iiti.ac.in</span></>}>
  <Prompt>cynaptics login --domain iiti.ac.in</Prompt>
  <Pixel className="lit signin-title">Sign in</Pixel>
+ {cliLogin()&&<p className="hint">Sign in to connect the Cynaptics CLI on this computer. Your terminal continues by itself.</p>}
  <form onSubmit={async e=>{
   e.preventDefault()
   if(busy)return
@@ -242,8 +251,11 @@ function Info({db,account}){
 }
 
 function Admin(){
- useEffect(()=>{location.replace('./admin.html#/admin')},[])
- return <p className="wrap page">Opening dashboard…</p>
+ // `cynaptics login` opened by an organiser: say why instead of leaving the terminal waiting.
+ const cli=new URLSearchParams(location.search).get('sdk')
+ useEffect(()=>{if(!cli)location.replace('./admin.html#/admin')},[])
+ return cli?<div className="wrap page card"><h3>The Cynaptics CLI is for student accounts</h3><p>You are signed in as an organiser. Press Ctrl+C in your terminal. To use the CLI, sign out and sign in with a student account, or <a className="link" href="./admin.html#/admin">open the dashboard</a>.</p></div>
+  :<p className="wrap page">Opening dashboard…</p>
 }
 
 function App(){
@@ -309,7 +321,7 @@ function App(){
  {canPreview&&<div className="wrap sample-toggle"><span>{samples?'Sample scores and rankings':'Showing your own results'}</span>
   <button className="link" onClick={()=>{sessionStorage.setItem('hide-samples',samples?'1':'0');setSamples(!samples)}}>{samples?'Hide sample data':'Show sample data'}</button></div>}
  {account===undefined&&restricted?<p className="wrap page">Checking your session…</p>:
-  account&&!admin&&restricted&&!account.display_name?<Registration account={account} done={setAccount}/>:
+  account&&!admin&&restricted&&!account.display_name&&!new URLSearchParams(location.search).get('sdk')?<Registration account={account} done={setAccount}/>:
   account&&needsData&&(!data||data.error)?<p className="wrap page">{data?.error||'Loading competition…'} {data?.error&&<button onClick={reload}>Retry</button>}</p>:
   <><Page key={page+db.role} db={db} account={account} reload={reload} onLogin={signIn} error={error} showSamplePodium={showSamplePodium}/>
   {account&&!admin&&['home','info'].includes(view)&&<Updates db={db} reload={reload}/>}</>}</motion.main>

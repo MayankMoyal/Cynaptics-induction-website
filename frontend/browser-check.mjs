@@ -60,6 +60,10 @@ try {
   }
   await checkWidths()
   if(role!=='student'){
+   const mentorTile = page.locator('main a[href="#/admin/mentors"]')
+   await mentorTile.getByText(/students without a mentor/).waitFor()
+   await mentorTile.click()
+   await page.getByText('Import from CSV', {exact:true}).waitFor()
    await page.goto(origin+'/admin.html#/admin/settings')
    await page.getByText('Maximum ZIP size (MB)',{exact:true}).waitFor()
    assert.equal(await page.getByText(/Training dataset ·/).count(),role==='owner'?1:0)

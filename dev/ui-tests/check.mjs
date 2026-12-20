@@ -51,15 +51,20 @@ if(!admin){
  if(/owner|admin/i.test(text())||find('Student'))throw Error('Sign-in exposed roles')
  document.querySelector('[name=email]').value='student@iiti.ac.in'
  find('Continue').click()
+ // A CLI approval link shows Authorize straight away; the terminal can finish the profile itself.
+ await wait(()=>find('Authorize')&&text().includes(pair.code)&&!document.querySelector('form.registration'),'SDK approval before profile')
+ find('Authorize').click()
+ await wait(()=>text().includes('Approved. Return to your terminal.'),'SDK approved')
+ const result=await fetch('/api/v1/sdk/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:pair.device})})
+ if(!(await result.json()).secret) throw Error('SDK approval missing')
+ // Without the approval link the portal still asks for the profile before anything else.
+ location.hash='submit'
  await wait(()=>document.querySelector('form.registration'),'registration')
  if(document.querySelector('[name=branch],[name=year]'))throw Error('Unexpected profile fields')
  for(const [name,value] of Object.entries({full_name:'Local Tester',display_name:'Local Tester',roll_number:'TEST001'}))document.querySelector('[name='+name+']').value=value
  find('Save profile').click()
- await wait(()=>find('Authorize')&&text().includes(pair.code),'SDK approval')
- find('Authorize').click()
- await wait(()=>text().includes('Approved. Return to your SDK.'),'SDK approved')
- const result=await fetch('/api/v1/sdk/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:pair.device})})
- if(!(await result.json()).secret) throw Error('SDK approval missing')
+ await wait(()=>!document.querySelector('form.registration'),'profile saved')
+ location.hash='info'
  await wait(()=>text().includes('Your mentor')&&text().includes('Mentors are being assigned'),'mentor placeholder')
  const staff=(await (await fetch('/local/login',{method:'POST',headers:{'X-Local-Login':'1','Content-Type':'application/json'},body:JSON.stringify({email:'admin@iiti.ac.in'})})).json()).token
  const mentors='roll_number,mentor_name,mentor_phone,mentor_email\nTEST001,Asha Rao,98765 43210,asha@iiti.ac.in\n'

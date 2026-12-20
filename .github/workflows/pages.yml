@@ -17,6 +17,17 @@ jobs:
       - uses: actions/configure-pages@v5
         id: pages
       - run: python build_kit.py --output frontend/public/starter_kit.zip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the CLI wheel with the public API built in
+        run: |
+          python -m pip install --quiet "setuptools>=70" wheel
+          case "$VITE_API_BASE_URL" in https://*/api/v1) ;; *) echo 'Use the full public HTTPS API base ending in /api/v1'; exit 1;; esac
+          python sdk/build.py --url "${VITE_API_BASE_URL%/api/v1}" --out frontend/public
+          test -f frontend/public/cynaptics-0.1.0-py3-none-any.whl
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
       - run: npm ci --no-fund
         working-directory: frontend
       - run: npm audit --omit=dev --audit-level=high

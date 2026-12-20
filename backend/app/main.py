@@ -215,7 +215,7 @@ async def identity(request: Request) -> dict:
             raise HTTPException(403,"Account suspended")
         result = dict(user,role=role)
         if hasattr(request.state,"sdk_id"):
-            sdk.student(result)
+            sdk.student(result,profile=False)
         return result
 
 

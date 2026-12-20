@@ -1,63 +1,80 @@
-# Cynaptics SDK v1 pilot
+# cynaptics
 
-Use the local wheel on Python 3.10 or newer. The build is an unpublished alpha. It has no Docker, PyTorch or CUDA dependency. The web portal still accepts ZIP uploads.
+The Cynaptics induction portal from your terminal. Everything you can do on the website works here: sign in, check your profile and mentor, download the starter kit and data, validate and submit, follow your job, read reports, the leaderboard, announcements and results. Same account, same quota and same scores as the website.
 
-## Try the Windows demo
+## Install (one line)
 
-Run from the project root. Follow the [root setup guide](../README.md) first. Build with the script so the wheel includes the same validator and manifest schema FastAPI uses.
+Python 3.10 or newer. Copy the line from the portal's Guide (Use the terminal), for example:
 
-```powershell
-$py = "dev/.venv/Scripts/python.exe"
-& $py "sdk/build.py"
-& $py -m pip install --force-reinstall --no-deps "sdk/dist/cynaptics_sdk-0.1.0a1-py3-none-any.whl"
-& $py "dev/local.py" --portal
+```bash
+pip install https://mayankmoyal.github.io/Cynaptics-induction-website/cynaptics-0.1.0-py3-none-any.whl
 ```
 
-In a second terminal at the same root, set the server origin and run the CLI. Use student@iiti.ac.in for the local demo. Complete the profile once, compare the displayed code with the terminal and approve the session. The local demo simulates evaluation. Its training downloads stay disabled until storage is configured.
+The wheel is published with the portal on your own site, and the server address is built in, so there is nothing to configure. If `cynaptics` is not found after installing, use `python -m cynaptics` or install with `pipx`.
 
-```powershell
-$env:CYNAPTICS_URL = "http://127.0.0.1:8000"
-$cli = "dev/.venv/Scripts/cynaptics.exe"
-& $cli login
-& $cli me
-& $cli validate "dev/example-submission.zip"
-& $cli submit "dev/example-submission.zip" --watch
-& $cli status
-& $cli history
-& $cli leaderboard --top 10
-& $cli logout
+## Use it
+
+```bash
+cynaptics login                     # sign in in the browser, like the website
+cynaptics                           # your dashboard and the command for every action
+cynaptics init                      # starter kit in ./cynaptics-starter
+cynaptics validate ./cynaptics-starter/submission
+cynaptics submit ./cynaptics-starter/submission     # uploads and follows it until scored
+cynaptics whoami                    # rank, best score, quota, mentor
+cynaptics leaderboard
 ```
 
-With the environment activated the command is `cynaptics`. Point CYNAPTICS_URL at the API origin without /api/v1. The server tells the SDK where the portal lives (PORTAL_URL on the API), so students only need CYNAPTICS_URL. CYNAPTICS_PORTAL still overrides it. Use HTTPS outside loopback. Do not use the demo login on a public host.
+| On the website | In the terminal |
+| --- | --- |
+| Sign in / sign out | `cynaptics login` / `cynaptics logout` |
+| Complete or edit your profile | `cynaptics profile` (asks), or `--full-name`, `--display-name`, `--roll-number` |
+| My info: rank, best score, quota, mentor | `cynaptics whoami` |
+| Guide: dates, rules, limits | `cynaptics info` |
+| Download starter kit | `cynaptics init [folder]` |
+| Training data | `cynaptics download [folder]` (`--update` for a new release) |
+| Submit a ZIP | `cynaptics submit [folder or zip]` (`--no-watch` to return at once) |
+| Submission progress | `cynaptics status [id] [--watch]` |
+| Submission history | `cynaptics history` |
+| View report | `cynaptics report <id>` |
+| Why a submission failed | `cynaptics logs <id>` |
+| Leaderboard | `cynaptics leaderboard [--top N]` |
+| Announcements and notifications | `cynaptics announcements`, `cynaptics notifications` (`--read` marks them read) |
+| Results and shortlists | `cynaptics results` |
+| SDK sessions (revoke a device) | `cynaptics sessions [--revoke ID]` |
 
-## Student workflow
+Run `cynaptics` on its own for the home screen: the Cynaptics banner, your rank, quota, mentor and deadline, and what you can do next with the exact command beside each action. Commands draw panels, coloured tables, an upload bar and a live pipeline (Queued, Checking, Installing, Running on GPU, Scoring). Colour switches off for pipes, files and `NO_COLOR`. Add `--json` to any command for scripts, for example `cynaptics --json history`. `cynaptics --help` and `cynaptics <command> --help` describe every option.
 
-1. Run `cynaptics download` to fetch the active training release into ./dataset/training-VERSION. Repeating it resumes a partial download or reuses a verified release. Use `cynaptics download ./dataset --update` to switch versions while preserving older directories. Files changed after extraction are not rechecked.
-2. Prepare a dedicated solution folder with manifest.yaml, predictor.py, requirements.txt and the declared weights under weights/. Review the folder for private files. The ZIP builder filters common credentials and environment folders but cannot detect secrets embedded in code. Prebuilt ZIPs must be cleaned before submission.
-3. Run `cynaptics validate ./solution` or add `--offline`. The validator checks file layout, manifest, weights presence and Python syntax. It never imports the model or installs dependencies. Server limits take precedence.
-4. Run `cynaptics submit ./solution`. A receipt means the server admitted the job. Starting an upload does not reserve a deadline slot. Repeat the same command with unchanged files within two hours to resume. Keep CYNAPTICS_STATE (default ~/.cynaptics) outside the solution. State holds upload IDs, never approval credentials.
-5. Use `cynaptics status 42 --watch` to follow a receipt. Ctrl+C stops local polling. Quota and scores are shared with the website. Scores are returned in the same units as the API.
+**Signing in.** `cynaptics login` opens the portal in your browser. Sign in with your @iiti.ac.in Google account exactly as on the website, and the terminal continues by itself; if you are already signed in there, it happens at once. A new profile is completed in the terminal. Behind the scenes the browser hands a one-time grant to the CLI on 127.0.0.1, so a login link someone else sends you cannot sign their terminal in to your account. On a machine without a browser (SSH, a server, Colab) run `cynaptics login --no-browser`, open the printed link on any device and press Authorize if the code matches. Your login is kept for 90 days in the OS keychain, or in `~/.cynaptics/credentials.json` (readable only by you) where there is none.
 
-## Colab and Python
+**Uploads.** `submit` zips the folder (skipping .env, keys, virtual environments and caches), checks it, uploads it in resumable chunks and follows it. If the connection drops, run the same command again within two hours to resume. Keep CYNAPTICS_STATE (default ~/.cynaptics) outside your solution.
 
-Upload the wheel to a trusted runtime, run `%pip install /content/cynaptics_sdk-0.1.0a1-py3-none-any.whl` and replace the example origin with the reachable competition URL. A hosted notebook cannot reach your laptop's loopback server.
+## Python and Colab
 
 ```python
 import cynaptics as cyn
-cyn.configure("https://competition.example.org")
 cyn.login()
-training = cyn.download("/content/data")
-print(cyn.validate("/content/solution"))
-receipt = cyn.submit("/content/solution")
+cyn.init("/content/starter")
+receipt = cyn.submit("/content/starter/submission")
 print(cyn.status(receipt["id"], watch=True))
-print(cyn.history(), cyn.me(), cyn.leaderboard(top=10))
+print(cyn.me(), cyn.leaderboard(top=10), cyn.report(receipt["id"]))
 ```
 
-For automatic login after a runtime reset, open My Info → SDK sessions → Create and copy Colab secret. Paste the value into Colab Secrets as CYNAPTICS_SESSION. Grant access only to trusted notebooks. Never paste it into cells or outputs. Revoke the session from My Info or use `cyn.logout()`. Delete obsolete secrets from Colab. To resume files after reset, keep the unchanged ZIP, dataset directory and `state=` directory passed to configure on persistent storage. A saved login alone cannot recover lost files.
+In Colab, `!pip install <the link>` then `cyn.login()` prints a link and code to approve on any device. For automatic login after a runtime reset, open My info, SDK sessions, Create and copy Colab secret, and add it to Colab Secrets as CYNAPTICS_SESSION for trusted notebooks only. Revoke it from My info or `cynaptics sessions --revoke`.
+
+## Local demo for organisers
+
+```powershell
+$py = "dev/.venv/Scripts/python.exe"
+& $py sdk/build.py --url http://127.0.0.1:8000
+& $py -m pip install --force-reinstall --no-deps sdk/dist/cynaptics-0.1.0-py3-none-any.whl
+& $py dev/local.py --portal
+```
+
+In a second terminal run `dev/.venv/Scripts/cynaptics.exe login` and sign in as student@iiti.ac.in in the browser that opens; the terminal continues by itself. `CYNAPTICS_URL` and `--url` override the built-in server; `CYNAPTICS_PORTAL` overrides the portal the server advertises (PORTAL_URL). Use HTTPS outside loopback. Never use the demo login on a public host.
 
 ## Operator setup
 
-- Use dev/.env for the isolated live Firebase harness. Keep the Firebase web fields separate from server credentials. Set GOOGLE_APPLICATION_CREDENTIALS to an external server-only credential path with Firebase user lookup permission. The portal verifies Google sign-in. The SDK checks account revocation on renewal. Access lasts one hour and SDK sessions last up to 90 days. Portal revocation cuts off SDK sessions on subsequent API calls. Without a supported OS keyring, local sessions persist only in the Python process.
+- Use dev/.env for the isolated live Firebase harness. Keep the Firebase web fields separate from server credentials. Set GOOGLE_APPLICATION_CREDENTIALS to an external server-only credential path with Firebase user lookup permission. The portal verifies Google sign-in. The SDK checks account revocation on renewal. Access lasts one hour and SDK sessions last up to 90 days. Portal revocation cuts off SDK sessions on subsequent API calls. Logins are kept in the OS keychain (Windows Credential Manager, macOS Keychain, Secret Service). Without one, the CLI stores them in ~/.cynaptics/credentials.json, readable only by that user, as gh does.
 - Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY for a private training bucket with read-only API credentials. Do not use VITE_ prefixes. Keep hidden evaluation data on the GPU host. Never place credentials or evaluation files in the wheel.
 - Upload training/v1.zip directly in R2. Compute the original ZIP's SHA-256 with `Get-FileHash -Algorithm SHA256 training.zip`. In Owner Settings enter v1 and the digest. FastAPI checks object existence, size and ETag. The SDK checks the supplied digest before extraction. Test a download before announcing a release. Use a fresh key for every version. Activate a previous version to roll back. Disabling downloads blocks new links and renewals. Existing [R2 signed links](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) work for up to 30 minutes.
 - The live harness runs with `firebase_portal.py --live` on port 8002 using a fresh disposable database. It checks authentication and downloads only. Deploy the built portal separately from the API for real use. For production deploy.sh reads SDK_ENABLED=1 and adds the SDK Compose override. Set SDK_FIREBASE_FILE to an absolute path readable by API UID 10002 outside the project. Configure the R2 variables on the API alone. Do not publish the .env file. Use staging first.

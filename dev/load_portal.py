@@ -25,6 +25,7 @@ import tempfile
 import time
 import zipfile
 from collections import Counter, defaultdict
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import httpx
@@ -104,6 +105,9 @@ async def student(n, client, stats, end, args):
                json=dict(full_name=f"Load Student {n}", display_name=f"Load {n}", roll_number=f"LOAD{n:04d}"))
     personal = n % 2 == 0
     if args.burst:
+        args.arrived += 1
+        if args.arrived == args.students:
+            args.ready.set()
         uploader = asyncio.create_task(submit(n, h, client, stats, args)) if n <= args.burst else None
     else:
         uploader = asyncio.create_task(submit(n, h, client, stats, args)) if n % 10 == 0 else None
@@ -174,6 +178,18 @@ async def submit(n, h, client, stats, args):
             return
 
 
+def stop_server(proc):
+    if proc.poll() is not None:
+        return
+    if sys.platform == "win32":
+        # The venv launcher can otherwise leave Uvicorn holding the database open.
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       check=True, capture_output=True)
+    else:
+        proc.terminate()
+    proc.wait(10)
+
+
 def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -209,20 +225,29 @@ async def main():
         subprocess.run([sys.executable, "-c", "from alembic import command; from alembic.config import Config; "
                         f"command.upgrade(Config({str(BACKEND / 'alembic.ini')!r}), 'head')"],
                        env=env, cwd=BACKEND, check=True, capture_output=True)
-        port = free_port()
-        if sys.platform != "win32" and shutil.which("gunicorn", path=str(Path(sys.executable).parent)):
-            server = [str(Path(sys.executable).parent / "gunicorn"), "app_load:app", "-k", "uvicorn.workers.UvicornWorker",
-                      "-w", str(args.workers), "-b", f"127.0.0.1:{port}", "--log-level", "warning"]
-        else:
-            server = [sys.executable, "-m", "uvicorn", "app_load:app", "--host", "127.0.0.1", "--port", str(port),
-                      "--workers", str(args.workers), "--log-level", "warning"]
-        if args.cpus and sys.platform == "linux":
-            server = ["taskset", "-c", args.cpus] + server
-        proc = subprocess.Popen(server, env=env, cwd=tmp)
-        try:
+        # Windows needs a separate listener per worker for asyncio subprocess support.
+        windows = sys.platform == "win32"
+        clients = []
+        async with AsyncExitStack() as stack:
             limits = httpx.Limits(max_connections=args.students, max_keepalive_connections=args.students)
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=30, limits=limits) as client:
+            for _ in range(args.workers if windows else 1):
+                port = free_port()
+                if not windows and shutil.which("gunicorn", path=str(Path(sys.executable).parent)):
+                    server = [str(Path(sys.executable).parent / "gunicorn"), "app_load:app", "-k", "uvicorn.workers.UvicornWorker",
+                              "-w", str(args.workers), "-b", f"127.0.0.1:{port}", "--log-level", "warning"]
+                else:
+                    server = [sys.executable, "-m", "uvicorn", "app_load:app", "--host", "127.0.0.1", "--port", str(port),
+                              "--workers", "1" if windows else str(args.workers), "--log-level", "warning"]
+                if args.cpus and sys.platform == "linux":
+                    server = ["taskset", "-c", args.cpus] + server
+                proc = subprocess.Popen(server, env=env, cwd=tmp)
+                stack.callback(stop_server, proc)
+                client = await stack.enter_async_context(httpx.AsyncClient(
+                    base_url=f"http://127.0.0.1:{port}", timeout=30, limits=limits, trust_env=False))
+                clients.append(client)
                 for _ in range(200):
+                    if proc.poll() is not None:
+                        raise SystemExit("API exited during startup")
                     try:
                         if (await client.get("/api/v1/readyz")).status_code == 200:
                             break
@@ -231,21 +256,26 @@ async def main():
                     await asyncio.sleep(.1)
                 else:
                     raise SystemExit("API did not start")
-                stats = Stats()
-                started = time.monotonic()
-                end = started + args.seconds
-                args.go = asyncio.Event()
+            stats = Stats()
+            started = time.monotonic()
+            end = started + args.seconds
+            args.go = asyncio.Event()
+            args.ready = asyncio.Event()
+            args.arrived = 0
 
-                async def starter():
-                    # Everyone has arrived and signed in before the burst.
-                    await asyncio.sleep(args.ramp + 3)
-                    args.go.set()
-                    args.burst_at = time.monotonic()
-                await asyncio.gather(starter(), *(student(n, client, stats, end, args) for n in range(1, args.students + 1)))
-                elapsed = time.monotonic() - started
-        finally:
-            proc.terminate()
-            proc.wait(10)
+            async def starter():
+                if not args.burst:
+                    return
+                await asyncio.sleep(args.ramp + 3)
+                await args.ready.wait()
+                args.go.set()
+                args.burst_at = time.monotonic()
+
+            # Distribute pairs so each listener gets both public and personal polling.
+            students = (student(n, clients[(n - 1) // 2 % len(clients)], stats, end, args)
+                        for n in range(1, args.students + 1))
+            await asyncio.gather(starter(), *students)
+            elapsed = time.monotonic() - started
 
     total = sum(stats.status.values())
     print(f"\n{args.students} students · {args.seconds}s · speed x{args.speed:g} · {args.workers} API workers"

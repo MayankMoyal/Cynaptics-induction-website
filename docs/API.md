@@ -4,7 +4,7 @@ Use /api/v1 as the prefix. Attach a Firebase bearer ID token. Health and readine
 
 | Purpose | Routes |
 |---|---|
-| Identity | GET or PATCH /me, GET /quota, /me/status, /competition |
+| Identity | GET or PATCH /me, GET /quota, /me/status, /competition, /competition/stats |
 | Upload | POST /uploads/init with size_bytes, PUT /uploads/{id}/chunks/{n} with zero-based binary chunks, POST /uploads/{id}/complete |
 | History | GET /submissions, /submissions/{id}, /submissions/{id}/report, /submissions/{id}/logs |
 | Rankings | GET /leaderboard, /leaderboard/me, /results |
@@ -14,18 +14,18 @@ Use /api/v1 as the prefix. Attach a Firebase bearer ID token. Health and readine
 | Roles | GET, PUT or DELETE /admin/admins |
 | Mentors | POST /admin/mentors/import (CSV text, optional replace), GET /admin/mentors/summary, GET, PUT or DELETE /admin/mentors/user/{uid} |
 
-Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. GET /me and PATCH /me include `mentor` (name, email, phone or null). Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export.
+POST /uploads/init refuses before any bytes are sent: 409 when the student already has a submission in progress and 429 when the quota is used up. Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. GET /me and PATCH /me include `mentor` (name, email, phone or null). Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export. GET /competition/stats includes `portal`, the page the CLI opens for login, or null when PORTAL_URL is unset in development.
 
 ## Python SDK
 
-The CLI and Python client use the portal's submission and ranking routes. SDK access is restricted to registered students. All paths below use the same /api/v1 prefix.
+The CLI and Python client use the portal's student routes with an SDK access token. That token reaches only the student routes in SDK_ROUTES: profile, competition, quota, rankings, status, submissions with reports and logs, messages, results, dataset links and SDK sessions. Admin routes refuse it. SDK access is restricted to students, and the CLI can complete a missing profile after its first login. All paths below use the same /api/v1 prefix.
 
 | Action | Route |
 | --- | --- |
-| Start a browser login | POST /sdk/start |
-| Approve or deny in the portal | POST /sdk/approve |
-| Exchange an approval or renew access | POST /sdk/exchange and POST /sdk/refresh |
-| List or revoke from the portal | GET /sdk/sessions and DELETE /sdk/sessions/{sid} |
+| Start a browser login, returning device, code and portal | POST /sdk/start |
+| Approve or deny in the portal; `loopback: true` returns a one-time grant | POST /sdk/approve |
+| Exchange an approval with its grant, or renew access | POST /sdk/exchange and POST /sdk/refresh |
+| List or revoke from the portal or CLI | GET /sdk/sessions and DELETE /sdk/sessions/{sid} |
 | Create a Colab credential | POST /sdk/colab |
 | End the current SDK session | POST /sdk/logout |
 | Request a temporary training link | GET /sdk/dataset |
