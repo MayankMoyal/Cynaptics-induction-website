@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, download } from '../api'
+import { roleLabel } from '../auth/AuthProvider'
+import { fmtDateTime } from '../lib/format'
 
 export type Row = Record<string, unknown>
 export interface Page { rows: Row[]; total: number | null }
@@ -61,13 +63,35 @@ export function useInvalidateAdmin() {
   return () => Promise.all([qc.invalidateQueries({queryKey:['admin']}),qc.invalidateQueries({queryKey:['competition']})])
 }
 
-/** Turn any cell value into short display text. */
-export function cell(v: unknown): string {
-  if (v === null || v === undefined) return '—'
-  if (typeof v === 'boolean') return v ? 'yes' : 'no'
+const LABELS: Record<string, string> = {
+  id: 'ID', uid: 'User ID', user_id: 'User ID', submission_id: 'Submission', submission_uuid: 'UUID', code_uuid: 'Code UUID', weights_uuid: 'Weights UUID', tensor_uuid: 'Tensor UUID',
+  display_name: 'Leaderboard name', error_code: 'Error', public_f1: 'Public macro F1', private_f1: 'Private macro F1', locked_by: 'Worker', assignee: 'Assigned to', actor_email: 'Actor',
+  publish_at: 'Publishes', expire_at: 'Expires', updated_by: 'Updated by', created_by: 'Created by', added_by: 'Added by', last_seen_at: 'Last seen', ip: 'IP address',
+  zip_sha256: 'ZIP SHA-256', dataset_sha256: 'Labels SHA-256', dataset_ids: 'Image IDs SHA-256', size_bytes: 'Size (bytes)', body_md: 'Body', message_md: 'Message',
+}
+/** Column and field names in words: created_at is "Created", mentor_email is "Mentor email". */
+export function columnLabel(key: string) {
+  if (LABELS[key]) return LABELS[key]
+  const text = key.replace(/_(at|json)$/, '').replace(/_/g, ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+const AUDIENCE: Record<string, string> = { all: 'All students', users: 'Chosen students', shortlisted: 'Shortlisted students' }
+const YES_NO = /^(held|refunded|invalidated|counted|hidden|pinned|baseline|private|is_earliest|added_manually)$/
+const SCORE = /(^|_)(score|f1)$/
+const TIME = /_at$|_until$|_after$|^last_/
+
+/** Turn any cell value into short display text. The key picks the format, so a value reads the same on every page. */
+export function cell(v: unknown, key = ''): string {
+  if (v === null || v === undefined || v === '') return '—'
+  if (typeof v === 'boolean' || (YES_NO.test(key) && (v === 0 || v === 1))) return v ? 'Yes' : 'No'
+  if (key === 'role') return roleLabel(v)
+  if (key === 'audience') return AUDIENCE[String(v)] ?? String(v)
+  // SQLite text timestamps are UTC.
+  if (typeof v === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(v)) return fmtDateTime(Date.parse(v.replace(' ', 'T') + 'Z') / 1000)
+  if (TIME.test(key) && /^\d+$/.test(String(v))) return fmtDateTime(Number(v))
   if (typeof v === 'number') {
-    // Unix seconds between 2001 and 2100 look like timestamps.
-    if (Number.isInteger(v) && v > 1e9 && v < 4.1e9) return new Date(v * 1000).toLocaleString()
+    if (SCORE.test(key)) return `${(v * 100).toFixed(2)}%`
     return String(Number.isInteger(v) ? v : v.toFixed(4))
   }
   if (typeof v === 'object') return JSON.stringify(v)

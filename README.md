@@ -16,7 +16,8 @@ The induction competition platform of the Cynaptics Club, IIT Indore. First-year
 
 **For organisers**
 - Admin console: overview, students, mentors (CSV import or one at a time), submissions and queue, similarity cases, announcements, shortlists, settings and an audit log that cannot be edited.
-- Owner controls for administrators, training data releases and competition settings.
+- Owner controls for administrators, training data releases, competition settings and the leaderboard, which owners can hide and schedule to open after a number of days.
+- More than one owner: the primary owner set on the server can make other organisers Owner.
 
 **Platform**
 - FastAPI and SQLite (WAL) behind a Cloudflare tunnel, with per-worker rate limits sized for campus Wi-Fi.

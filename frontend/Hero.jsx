@@ -95,6 +95,9 @@ export function Network({caption=true}){
  </>
 }
 
+/** The command line that opens every section. */
+export function Prompt({children,className=''}){return <p className={'prompt '+className}><b aria-hidden="true">❯</b> {children}</p>}
+
 export function Window({title,children,footer,className=''}){
  return <div className={'term '+className}><div className="term-bar"><i/><i/><i/><span>{title}</span></div><div className="term-body">{children}</div>{footer&&<div className="term-foot">{footer}</div>}</div>
 }

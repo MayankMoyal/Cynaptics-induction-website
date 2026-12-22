@@ -6,7 +6,7 @@ What has been measured, and what still needs the real server.
 
 | Check | Result (December 2026) |
 | --- | --- |
-| Backend tests (`backend`, pytest) | 45 passed, 1 skipped on Linux (a Windows-only resource-limit case) |
+| Backend tests (`backend`, pytest) | 47 passed, 1 skipped on Linux (a Windows-only resource-limit case) |
 | API integration (`dev/check_portal.py`) | 49 of 49 operations, protected routes reject missing auth |
 | CLI wheel (`dev/sdk_offline.py`) | Install, offline validation, retries, saved login, starter kit and commands |
 | React and API flows (`dev/test_ui.py`) | Student, admin and Owner, including the mentor card |

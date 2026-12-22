@@ -1,9 +1,8 @@
 import { AnimatePresence, m } from 'framer-motion'
-import { Check, Copy, Loader2, X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { ApiError } from '../api'
-import { STATUS_LABEL, STATUS_TONE, type Tone } from '../lib/labels'
-import type { JobStatus } from '../lib/types'
+import { statusLabel, statusTone, type Tone } from '../lib/labels'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -42,8 +41,16 @@ const TONE: Record<Tone, string> = {
 export function Tag({ tone = 'cyan', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return <span className={cx('caps inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 whitespace-nowrap', TONE[tone], className)}>{children}</span>
 }
-export function StatusBadge({ status }: { status: JobStatus }) {
-  return <Tag tone={STATUS_TONE[status] ?? 'muted'}>{STATUS_LABEL[status] ?? status}</Tag>
+/** Any status, level or stage the API returns, as a tag with the shared wording and colour. */
+export function StatusBadge({ status }: { status: string }) {
+  return <Tag tone={statusTone(status)}>{statusLabel(status)}</Tag>
+}
+
+/** Integrity severity, with a dot so it is not told by colour alone. */
+export function Sev({ s }: { s: string }) {
+  const bg = s === 'HIGH' ? 'bg-coral/15' : s === 'MEDIUM' ? 'bg-amber/25' : 'bg-paper'
+  const dot = s === 'HIGH' ? 'bg-coral' : s === 'MEDIUM' ? 'bg-amber' : 'bg-navy-300'
+  return <span className={`caps inline-flex items-center gap-2 rounded-[4px] px-2 py-1 text-navy-900 ${bg}`}><span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />{s.toLowerCase()}</span>
 }
 
 /** Terminal window from the design system: traffic lights, title, prompt lines. */
@@ -54,43 +61,16 @@ export function Terminal({ title = 'cynaptics — zsh', children, className, foo
         <span className="h-2.5 w-2.5 rounded-full bg-coral" aria-hidden />
         <span className="h-2.5 w-2.5 rounded-full bg-amber" aria-hidden />
         <span className="h-2.5 w-2.5 rounded-full bg-lime" aria-hidden />
-        <span className="ml-2 truncate font-mono text-xs text-navy-300">{title}</span>
+        <span className="mr-[46px] flex-1 truncate text-center font-mono text-xs text-navy-300">{title}</span>
       </div>
-      <div className="p-5 font-mono text-sm text-white">{children}</div>
+      <div className="p-5 text-sm text-white">{children}</div>
       {footer && <div className="border-t border-navy-700 px-5 py-3 font-mono text-xs text-navy-300">{footer}</div>}
     </div>
   )
 }
 
 export function Prompt({ children }: { children: ReactNode }) {
-  return <div className="text-navy-300"><span className="text-sky-500">❯</span> {children}</div>
-}
-
-export function SectionTitle({ kicker, title, children }: { kicker?: string; title: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        {kicker && <p className="prompt mb-2"><b>❯</b> {kicker}</p>}
-        <h1 className="pixel text-3xl text-navy-900 sm:text-4xl">{title}</h1>
-      </div>
-      {children}
-    </div>
-  )
-}
-
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
-  const [done, setDone] = useState(false)
-  return (
-    <button
-      type="button"
-      onClick={async () => { try { await navigator.clipboard.writeText(value) } catch { /* ignore */ } setDone(true); setTimeout(() => setDone(false), 1400) }}
-      className="inline-flex h-8 items-center gap-1 rounded-token px-2 text-xs font-medium text-ink hover:bg-paper"
-      aria-label={done ? 'Copied' : `${label} ${value}`}
-    >
-      {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
-      <span className="sr-only sm:not-sr-only">{done ? 'Copied' : label}</span>
-    </button>
-  )
+  return <p className="font-mono text-sm text-navy-300"><span className="text-sky-500" aria-hidden>❯</span> {children}</p>
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
@@ -99,10 +79,6 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
       <Loader2 className="h-4 w-4 animate-spin text-sky-700" aria-hidden /> {label}…
     </div>
   )
-}
-
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cx('rounded-token bg-line', className)} />
 }
 
 /** "Busy right now, retrying in 40 s". Calls onDone when it reaches zero. */
@@ -132,16 +108,6 @@ export function ErrorPanel({ error, onRetry, compact }: { error: unknown; onRetr
     <div role="alert" className={cx('rounded-md border border-coral/50 bg-coral/10 text-sm text-navy-900', compact ? 'px-3 py-2' : 'px-4 py-3')}>
       <span className="font-mono text-coral">✕</span> {msg}
       {onRetry && <button onClick={onRetry} className="ml-3 font-medium text-ink underline underline-offset-4">Try again</button>}
-    </div>
-  )
-}
-
-export function Empty({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
-  return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-navy-300 bg-white px-6 py-10 text-center">
-      {icon && <div className="text-navy-500">{icon}</div>}
-      <div className="font-medium text-navy-900">{title}</div>
-      {children && <div className="max-w-md text-sm text-navy-500">{children}</div>}
     </div>
   )
 }

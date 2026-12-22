@@ -5,6 +5,7 @@ import asyncio
 import datetime
 import ipaddress
 import json
+from typing import Literal
 from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 
@@ -95,6 +96,13 @@ async def lifespan(app: FastAPI):
                     raise ValueError("Invalid seed domain")
                 if email != cfg.owner:
                     await conn.execute(text("INSERT OR IGNORE INTO admins(email,added_by) VALUES (:email,'seed')"), {"email":email})
+        await conn.execute(text("""WITH assigned AS (
+            SELECT u.uid, CASE WHEN u.email=:owner THEN 'owner'
+                ELSE COALESCE(a.role,'student') END AS role
+            FROM users u LEFT JOIN admins a ON a.email=u.email
+        )
+        UPDATE users SET role=assigned.role FROM assigned
+        WHERE users.uid=assigned.uid AND users.role!=assigned.role"""), {"owner":cfg.owner})
     # Independent writer lock shared by all API workers on this host.
     limits_path = os.getenv("RATE_LIMIT_DB") or str(cfg.database_path)+".limits.db"
     # Every bucket update is a write. Queue locally instead of making many
@@ -196,20 +204,24 @@ async def identity(request: Request) -> dict:
             await conn.execute(text("BEGIN IMMEDIATE"))
             await bucket(conn,"upload:"+params["uid"],cfg.uploads_per_hour,3600)
     async with db.begin() as conn:
-        admin = await conn.scalar(text("SELECT 1 FROM admins WHERE email=:email"),params)
-        role = "super_admin" if cfg.owner and email == cfg.owner else "admin" if admin else "student"
+        grant = await conn.scalar(text("SELECT role FROM admins WHERE email=:email"),params)
+        stored_role = "owner" if cfg.owner and email == cfg.owner else grant or "student"
+        role = "super_admin" if stored_role == "owner" else stored_role
         if not institute(email) and not (role != "student" and cfg.allow_non_institute_admins):
             raise HTTPException(403,"Institute account required")
         if request.url.path.startswith(prefix+"/admin/") and role == "student":
             raise HTTPException(404,"Not found")
         fields = "uid,email,display_name,full_name,roll_number,status,extra_submissions"
         user = (await conn.execute(text(f"""SELECT {fields} FROM users
-            WHERE uid=:uid AND email=:email AND last_seen_at>=datetime('now','-5 minutes')"""),
-            params)).mappings().first()
+            WHERE uid=:uid AND email=:email AND role=:role
+                AND last_seen_at>=datetime('now','-5 minutes')"""),
+            dict(params,role=stored_role))).mappings().first()
         if user is None:
-            await conn.execute(text("""INSERT INTO users(uid,email) VALUES (:uid,:email)
-                ON CONFLICT(uid) DO UPDATE SET email=excluded.email,last_seen_at=CURRENT_TIMESTAMP
-                WHERE users.email!=excluded.email OR last_seen_at < datetime('now','-5 minutes')"""),params)
+            await conn.execute(text("""INSERT INTO users(uid,email,role) VALUES (:uid,:email,:role)
+                ON CONFLICT(uid) DO UPDATE SET email=excluded.email,role=excluded.role,
+                    last_seen_at=CURRENT_TIMESTAMP
+                WHERE users.email!=excluded.email OR users.role!=excluded.role
+                    OR users.last_seen_at < datetime('now','-5 minutes')"""),dict(params,role=stored_role))
             user = (await conn.execute(text(f"SELECT {fields} FROM users WHERE uid=:uid"),params)).mappings().one()
         if user.status == "banned" and role != "super_admin":
             raise HTTPException(403,"Account suspended")
@@ -277,19 +289,30 @@ async def me(user=Depends(identity)):
         return dict(user,mentor=await mentors.lookup(conn,user["email"],user["roll_number"]))
 
 
+async def owners(conn) -> set[str]:
+    """The primary owner from SUPER_ADMIN_EMAIL plus everyone they granted Owner."""
+    granted = await conn.scalars(text("SELECT email FROM admins WHERE role='owner'"))
+    return {cfg.owner, *granted} - {""}
+
+
 @app.get(prefix+"/admin/admins")
 async def admins(user=Depends(identity)):
     if user["role"] != "super_admin":
         raise HTTPException(404,"Not found")
     async with db.connect() as conn:
-        rows = await conn.scalars(text("SELECT email FROM admins WHERE email!=:owner ORDER BY email"),{"owner":cfg.owner})
-        return {"locked":cfg.owner,"admins":list(rows)}
+        rows = (await conn.execute(text("""SELECT email,role FROM admins
+            WHERE email!=:owner ORDER BY email"""),{"owner":cfg.owner})).all()
+    # Every owner manages admins. Only the primary owner, who is set on the server, grants or removes Owner.
+    return {"locked":cfg.owner,"admins":[row.email for row in rows if row.role=="admin"],
+            "owners":[row.email for row in rows if row.role=="owner"],
+            "manage_owners":bool(cfg.owner) and user["email"]==cfg.owner}
 
 
 class Change(BaseModel):
     email: EmailStr
     reason: str = Field(min_length=10,max_length=500)
     confirmation: str
+    role: Literal["admin","owner","student"] = "admin"
 
 
 @app.put(prefix+"/admin/admins")
@@ -302,18 +325,28 @@ async def change_admin(change: Change, request: Request, user=Depends(identity))
         raise HTTPException(403,"Protected or invalid address")
     if change.confirmation != email or len(change.reason.strip()) < 10:
         raise HTTPException(400,"Type the email and provide a reason")
-    adding = request.method == "PUT"
-    values = dict(email=email,actor=cfg.owner,reason=change.reason,ip=client_ip(request),
-                  action="add" if adding else "remove",before="false" if adding else "true",
-                  after="true" if adding else "false")
+    if email == user["email"]:
+        raise HTTPException(403,"Ask another owner to change your own access")
+    role = change.role if request.method == "PUT" else "student"
+    values = dict(email=email,actor=user["email"],reason=change.reason,ip=client_ip(request),role=role)
     async with db.begin() as conn:
         await conn.execute(text("BEGIN IMMEDIATE"))
-        result = await conn.execute(text("INSERT OR IGNORE INTO admins(email,added_by) VALUES (:email,:actor)"
-            if adding else "DELETE FROM admins WHERE email=:email"),values)
-        if not result.rowcount:
+        previous = await conn.scalar(text("SELECT role FROM admins WHERE email=:email"),values) or "student"
+        if previous == role:
             raise HTTPException(409,"No change")
+        if "owner" in (previous, role) and user["email"] != cfg.owner:
+            raise HTTPException(403,"Only the primary owner can grant or remove Owner")
+        if role == "student":
+            await conn.execute(text("DELETE FROM admins WHERE email=:email"),values)
+        else:
+            await conn.execute(text("""INSERT INTO admins(email,added_by,role) VALUES (:email,:actor,:role)
+                ON CONFLICT(email) DO UPDATE SET role=excluded.role,added_by=excluded.added_by,
+                    added_at=CURRENT_TIMESTAMP"""),values)
+        await conn.execute(text("UPDATE users SET role=:role WHERE email=:email"),values)
+        action = "remove" if role == "student" else "add" if previous == "student" else "change_role"
         await conn.execute(text("""INSERT INTO audit_log(actor_email,action,target_type,target_id,reason,before_json,after_json,ip)
-            VALUES (:actor,:action,'admin',:email,:reason,:before,:after,:ip)"""),values)
+            VALUES (:actor,:action,'admin',:email,:reason,:before,:after,:ip)"""),
+            dict(values,action=action,before=dumps({"role":previous}).decode(),after=dumps({"role":role}).decode()))
     return {"ok":True}
 
 

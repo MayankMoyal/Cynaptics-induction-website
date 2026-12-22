@@ -7,36 +7,46 @@ import '@fontsource/pixelify-sans/700.css'
 import '@fontsource-variable/jetbrains-mono'
 import {login,restore,logout,local,configured,emulator} from './account'
 import './style.css'
-import HeroTerminal,{Window} from './Hero'
-import {motion,AnimatePresence,MotionConfig} from 'framer-motion'
+import HeroTerminal,{Prompt,Window} from './Hero'
+import {motion,MotionConfig} from 'framer-motion'
 import {Reveal,Stagger,Item,Count,page as pageMotion,SPRING,EASE} from './motion'
 import {sampleResults} from './sampleResults'
 import {useCompetition,useCompetitionStats,Registration,Updates,Report} from './connected'
-import {Sdk,cliLogin} from './Sdk'
+import {CliApproval,CliSessions,cliLogin} from './Sdk'
 import {clearSessionCache,setUnauthorizedHandler} from './console/api'
 import {uploadSubmission,inspectZip} from './console/lib/upload'
+import {fmtDateTime,fmtUntil} from './console/lib/format'
+import {errorHelp,statusLabel,statusTone} from './console/lib/labels'
 const rankings=db=>db.board||[]
+/* Owners can hide the leaderboard from students, optionally until a set time. Admins always see it. */
+const hiddenBoard=(lb,role)=>!!lb&&!lb.open&&role!=='Admin'
+function opensText(lb){
+ if(!lb?.opens_at)return 'It will open when the organisers enable it.'
+ return `It will be enabled in ${fmtUntil(lb.opens_at)}, on ${fmtDateTime(lb.opens_at)}.`
+}
+function BoardClosed({lb}){
+ return <div className="card board-closed" role="status"><LockKeyhole size={20} strokeWidth={1.5} aria-hidden/><div><h3>The leaderboard is disabled</h3><p>{opensText(lb)} Your own scores are still on My info.</p></div></div>
+}
 
-const routes={home:'Home',leaderboard:'Leaderboard',submit:'Submit',about:'About',info:'My info',admin:'Admin',signin:'Sign in'}
+const routes={home:'Home',leaderboard:'Leaderboard',submit:'Submit',about:'Guide',info:'My info',admin:'Admin',signin:'Sign in'}
 /* Every page opens with the command that would show it, the system's "speak in the terminal" rule. */
 const heads={
- leaderboard:{cmd:'cynaptics leaderboard --public',title:'Leaderboard',sub:'Best accuracy per student on the public split'},
+ leaderboard:{cmd:'cynaptics leaderboard',title:'Leaderboard',sub:'Best score per student on the public split'},
  submit:{cmd:'cynaptics submit submission.zip',title:'Submit',sub:'Upload one ZIP with your predictor and trained weights'},
- about:{cmd:'cynaptics guide',title:'Guide',sub:'Everything you need to train, package and submit a model'},
- info:{cmd:'cynaptics whoami',title:'My info',sub:''},
+ about:{cmd:'cynaptics info',title:'Guide',sub:'Everything you need to train, package and submit a model'},
+ info:{cmd:'cynaptics whoami',title:'My info',sub:'Your mentor, scores and submissions'},
  admin:{cmd:'cynaptics console',title:'Admin',sub:''},
 }
 const go=page=>location.hash=page
 
 function Logo(){return <a href="#home" className="logo"><img src="./cynaptics.jpg" alt="Cynaptics Club IIT Indore" width="948" height="261"/></a>}
 function Kit({className='kit'}){return <a className={className} download href="./starter_kit.zip"><Download size={18} strokeWidth={1.5}/>Download starter kit</a>}
-function Prompt({children,className=''}){return <p className={'prompt '+className}><b aria-hidden="true">❯</b> {children}</p>}
 function Pixel({children,as:Tag='h1',className=''}){return <Tag className={'pixel '+className}>{children}</Tag>}
 
 const deadlineDate = new Intl.DateTimeFormat('en-IN', {day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata'})
 const deadlineTime = new Intl.DateTimeFormat('en-IN', {hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata'})
 
-function Home({db, showSamplePodium}){
+function Home({db, showSamplePodium, reload}){
  const {stats, now} = useCompetitionStats()
  const rows = rankings(db)
  const board = showSamplePodium && !rows.length ? sampleResults('You').board : rows
@@ -49,7 +59,7 @@ function Home({db, showSamplePodium}){
  const hours=stats?.hours ?? db.competition?.submission_window_hours ?? db.quota?.hours
  const facts = [
   {label: 'Deadline', id: 'closes_in', value: daysLeft ?? (closesAt === 0 ? 'TBA' : '—'), unit: daysLeft === null ? null : daysLeft === 1 ? 'day' : 'days', description: daysLeft === null ? 'Submission deadline' : daysLeft === 0 ? 'Submissions closed' : 'left to submit', note: deadlineNote},
-  {label: 'Submissions', id: 'attempts', value: stats?.limit ?? db.competition?.quota ?? '—', description: hours ? `per user every ${hours === 1 ? 'hour' : hours+' hours'}` : 'per user', note: 'Rolling window'},
+  {label: 'Submissions', id: 'attempts', value: stats?.limit ?? db.competition?.quota ?? '—', description: hours ? `per student every ${hours === 1 ? 'hour' : hours+' hours'}` : 'per student', note: 'Rolling window'},
   {label: 'ZIP size', id: 'zip_size', value: stats?.max_zip_mb ?? db.competition?.max_zip_mb ?? '—', unit: 'MB', description: 'maximum per submission', note: 'Trained weights included'},
   {label: 'Competing', id: 'students', value: studentCount ?? '—', description: 'students on the leaderboard', note: 'Best score per student counts'},
  ]
@@ -87,8 +97,9 @@ function Home({db, showSamplePodium}){
 </div></section>
 <section className="band"><div className="wrap">
  <Reveal className="section-head"><div><Prompt>cynaptics leaderboard --top 3</Prompt><h2>Leaderboard preview</h2></div><a className="link" href="#leaderboard">Full leaderboard <ArrowRight size={18} strokeWidth={1.5}/></a></Reveal>
- <Reveal delay={.08}><Podium board={board} db={db} showSamplePodium={showSamplePodium}/></Reveal>
-</div></section></>}
+ <Reveal delay={.08}>{hiddenBoard(db.competition?.leaderboard??stats?.leaderboard,db.role)?<BoardClosed lb={db.competition?.leaderboard??stats?.leaderboard}/>:<Podium board={board} db={db} showSamplePodium={showSamplePodium}/>}</Reveal>
+</div></section>
+{db.role==='Student'&&<Updates db={db} reload={reload} home/>}</>}
 
 function Podium({board, db, showSamplePodium}){
  const top = board.slice(0, 3)
@@ -103,17 +114,21 @@ function Board({db}){
  const [top,limit]=useState(false)
  const mine=db.role==='Student'
  if(!db.role)return <div className="wrap page"><a className="btn" href="#signin">Sign in to see rankings</a></div>
+ const lb=db.competition?.leaderboard
+ if(hiddenBoard(lb,db.role))return <div className="wrap page"><BoardClosed lb={lb}/></div>
  const list=rankings(db).slice(0,top?5:undefined).filter(r=>r.name.toLowerCase().includes(query.trim().toLowerCase()))
  return <div className="wrap page">
  <div className="toolbar"><fieldset className="segments"><legend>{db.competition?.revealed?'Final':'Public'} rankings</legend>
  {['All students','Top 5'].map((name,i)=><label key={name}><input type="radio" name="scope" checked={top===!!i} onChange={()=>limit(!!i)}/>{top===!!i&&<motion.span layoutId="segment" className="seg-pill" transition={SPRING}/>}<span className="seg-text">{name}</span></label>)}
  </fieldset><label className="search"><Search size={18} strokeWidth={1.5}/><input aria-label="Search participants" type="search" placeholder={top?'Search top 5':'Find a student'} value={query} onChange={e=>set(e.target.value)}/></label></div>
+ {lb&&!lb.open&&<p className="card board-note" role="note">Hidden from students. {opensText(lb)}</p>}
  <p className="count" role="status">{list.length} {list.length===1?'student':'students'} · Best accuracy per student</p>
  <div className="card table"><table><thead><tr><th>Rank</th><th>Participant</th><th className="num">Accuracy</th><th className="num">Macro F1</th></tr></thead><tbody key={String(top)}>{list.map((r,i)=>{const you=r.student&&mine;return <motion.tr key={r.rank} className={you?'you':''} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:.3,ease:EASE,delay:Math.min(i,10)*.03}}><td className="rank">{String(r.rank).padStart(2,'0')}</td><td>{r.name}{you&&<span className="tag">You</span>}</td><td className="num strong">{r.score.toFixed(2)}%</td><td className="num">{r.f1.toFixed(2)}%</td></motion.tr>})}</tbody></table>{!list.length&&<p className="empty">No matching students</p>}</div></div>
 }
 
 /** The CLI wheel is published next to the portal, so the install line always points at this site. */
-export const CLI_WHEEL='cynaptics-0.1.0-py3-none-any.whl'
+const CLI_VERSION='0.1.0'
+const CLI_WHEEL=`cynaptics-${CLI_VERSION}-py3-none-any.whl`
 const cliInstall=()=>'pip install '+new URL(import.meta.env.BASE_URL+CLI_WHEEL,location.href).href
 
 function Command({limit,text,title='starter_kit — zsh'}){
@@ -139,7 +154,7 @@ function About({db}){
 <nav className="toc" aria-label="On this page"><span className="caps">On this page</span>{guide.map(([id,t])=><a key={id} href={'#about'} onClick={e=>{e.preventDefault();document.getElementById(id)?.scrollIntoView({behavior:'smooth'})}}>{t}</a>)}</nav>
 <article>
 <Reveal as="section" id="task"><Prompt>cat challenge.md</Prompt><h2>Can your classifier see through noise?</h2>
-<p>Cynaptics is the Cynaptics Club at IIT Indore. In this first-year challenge, train a model to recognise objects even when an image is blurred, compressed or poorly lit.</p>
+<p>This is the first-year challenge of the Cynaptics Club at IIT Indore. Train a model to recognise objects even when an image is blurred, compressed or poorly lit.</p>
 <aside className="resource"><Kit className="btn"/><p>Includes a sample predictor, 20 practice images and a local checker. The sample classes are for testing the interface.</p></aside></Reveal>
 <Reveal as="section" id="package"><Prompt>tree submission</Prompt><h2>Prepare your submission</h2><p>Train on your own machine or in a notebook. Load the trained weights in <code>Predictor(weights_dir, device)</code>. Your <code>predict(images)</code> method receives a batch of RGB images and should return one label per image in order.</p>
 <Window title="submission.zip"><pre className="tree">{'submission.zip\n├─ manifest.yaml\n├─ predictor.py\n├─ requirements.txt\n├─ weights/\n└─ src/          '}<i># optional</i></pre></Window></Reveal>
@@ -148,8 +163,8 @@ function About({db}){
 <Command text={cliInstall()} title="install — zsh"/>
 <Window title="terminal"><pre className="tree">{'cynaptics login        '}<i># sign in on this site, like the website</i>{'\ncynaptics              '}<i># your dashboard and every command</i>{'\ncynaptics init         '}<i># starter kit in ./cynaptics-starter</i>{'\ncynaptics submit ./cynaptics-starter/submission\ncynaptics whoami       '}<i># rank, best score, quota, mentor</i>{'\ncynaptics leaderboard\ncynaptics --help       '}<i># every command</i></pre></Window>
 <p className="small">If <code>cynaptics</code> is not found after installing, run <code>python -m cynaptics</code> instead. Add <code>--json</code> to any command for scripts.</p></Reveal>
-<Reveal as="section" id="stages"><Prompt>cynaptics timeline</Prompt><h2>Competition stages</h2><Stagger as="ol" className="stages">{[['Open submissions','Compare your scores on the public split'],['Leaderboard freeze','Public rankings stop updating'],['Final results','Private scores determine the shortlist for interviews']].map(([t,d],i)=><Item as="li" key={t}><span className="pixel">{i+1}</span><div><b>{t}</b><p>{d}</p></div></Item>)}</Stagger></Reveal>
-<Reveal as="section" id="faq"><Prompt>cynaptics help</Prompt><h2>Questions</h2>
+<Reveal as="section" id="stages"><Prompt>cat stages.md</Prompt><h2>Competition stages</h2><Stagger as="ol" className="stages">{[['Open submissions','Compare your scores on the public split'],['Leaderboard freeze','Public rankings stop updating'],['Final results','Private scores determine the shortlist for interviews']].map(([t,d],i)=><Item as="li" key={t}><span className="pixel">{i+1}</span><div><b>{t}</b><p>{d}</p></div></Item>)}</Stagger></Reveal>
+<Reveal as="section" id="faq"><Prompt>cat questions.md</Prompt><h2>Questions</h2>
 {[['How does scoring work?','Accuracy determines rank. Macro F1 breaks ties, followed by the earlier submission. The final ranking uses the hidden private split.'],['What are the limits?','Check Submit for your current quota and ZIP size limit. Only one job can be active at a time.'],['Who can participate?','First-year students at IIT Indore with a verified institute Google account. Submit your own work.']].map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={18} strokeWidth={1.5}/></summary><p>{a}</p></details>)}
 <a className="btn" href="#submit">Submit a model <ArrowRight size={18} strokeWidth={1.5}/></a></Reveal>
 </article></div>}
@@ -158,7 +173,7 @@ function SignIn({onLogin,error}){
  const [busy,set]=useState(false)
  return <div className="signin">
  <motion.div initial={{opacity:0,y:24,scale:.98}} animate={{opacity:1,y:0,scale:1}} transition={{duration:.5,ease:EASE}} className="signin-wrap"><Window title="cynaptics — login" className="signin-term" footer={<><span># institute accounts only</span><span>@iiti.ac.in</span></>}>
- <Prompt>cynaptics login --domain iiti.ac.in</Prompt>
+ <Prompt>cynaptics login</Prompt>
  <Pixel className="lit signin-title">Sign in</Pixel>
  {cliLogin()&&<p className="hint">Sign in to connect the Cynaptics CLI on this computer. Your terminal continues by itself.</p>}
  <form onSubmit={async e=>{
@@ -212,14 +227,18 @@ function Submit({db,reload}){
  </Stagger></div>
 }
 
+/** The same words and colours as the admin console and the CLI. */
+const toneClass={lime:' ok',coral:' err',amber:' warn',muted:' quiet',cyan:''}
+function Status({value}){return <span className={'tag'+toneClass[statusTone(value)]}>{statusLabel(value)}</span>}
+
 function Progress({history}){
  const completed=history.filter(h=>h.score!=null).slice(0,10).reverse()
  const job=history[0]
  if(!job)return <p className="card">No submissions yet.</p>
- const stage=job.status==='Queued'?0:job.score!=null?2:['Failed','CANCELLED','INVALIDATED'].includes(job.status)?-1:1
+ const stage=job.status==='QUEUED'?0:job.score!=null?2:/^(FAILED|CANCELLED|INVALIDATED)/.test(job.status)?-1:1
  const best=Math.max(...completed.map(h=>h.score))
  return <div className="info-grid">
- {stage>=0&&job.start&&<section className="card job" aria-live="polite"><div className="card-head"><h3>{job.name}</h3><span className="tag">{job.status}</span></div><ol className="pipeline">{['Queued','GPU inference','Scored'].map((step,i)=><li className={i<=stage?'reached':''} key={step}><span>{i<=stage?'✓':String(i+1)}</span>{step}</li>)}</ol></section>}
+ {stage>=0&&job.start&&<section className="card job" aria-live="polite"><div className="card-head"><h3>{job.name}</h3><Status value={job.status}/></div><ol className="pipeline">{['Queued','Running on GPU','Scored'].map((step,i)=><li className={i<=stage?'reached':''} key={step}><span>{i<=stage?'✓':String(i+1)}</span>{step}</li>)}</ol></section>}
  <section className="card trend"><div className="card-head"><h3>Accuracy over time</h3><span className="muted">Last {completed.length} successful submissions</span></div>
  {completed.map((h,i)=><div className={'bar'+(h.score===best?' best':'')} key={i}><span>{h.name}</span><span className="track"><motion.span initial={{scaleX:0}} whileInView={{scaleX:h.score/100}} viewport={{once:true}} transition={{duration:.8,ease:EASE,delay:.1+i*.08}}/></span><strong>{h.score.toFixed(2)}%</strong></div>)}</section></div>
 }
@@ -238,24 +257,37 @@ function Mentor({mentor}){
  </ul></section>
 }
 
-function Info({db,account}){
+/** What happened to a submission, in words. Error codes get the same help text everywhere. */
+function outcome(h){
+ const help=/^[A-Z_]+$/.test(h.error||'')&&errorHelp(h.error)
+ return help?help.title+'. '+help.tip:h.error||(h.f1?'Macro F1 '+h.f1+'%':statusLabel(h.status))
+}
+
+function Info({db,account,reload}){
+ const [approvals,approved]=useState(0)
  const me=rankings(db).find(r=>r.student)||{}
+ const lb=db.competition?.leaderboard
+ const closed=hiddenBoard(lb,db.role)
+ const scores=db.history.filter(h=>h.score!=null&&!h.held).map(h=>h.score)
+ const best=me.score??(scores.length?Math.max(...scores):null)
  return <div className="wrap page">
- <Sdk account={account}/>
+ <CliApproval account={account} onDone={()=>approved(x=>x+1)}/>
  <div className="profile"><div><h2>{account.full_name||account.display_name||account.email}</h2><p className="muted">{[account.email,account.roll_number].filter(Boolean).join(" · ")}</p></div><a className="btn" href="#submit">New submission <ArrowRight size={18} strokeWidth={1.5}/></a></div>
  <Mentor mentor={db.mentor!==undefined?db.mentor:account.mentor}/>
- {db.job&&<p role="status">{db.job.status} {db.job.status==='QUEUED'?' · '+db.job.ahead+' ahead':''}</p>}
- <Stagger now delay={.1} className="stats">{[['Best score',me.score,2,0,'percent · active split'],['Rank',me.rank,0,2,'of '+rankings(db).length],['Submissions',db.history.length,0,0,'total']].map(([label,n,dec,pad,unit])=><Item key={label}><span className="caps">{label}</span><strong className="pixel">{n==null?"—":<Count value={n} decimals={dec} pad={pad}/>}</strong><span className="unit">{unit}</span></Item>)}</Stagger>
+ {db.job&&<p className="job-line" role="status">{statusLabel(db.job.status)}{db.job.status==='QUEUED'?' · '+db.job.ahead+' ahead of you':''}</p>}
+ <Stagger now delay={.1} className="stats">{[['Best score',best,2,0,'percent · public split'],['Rank',closed?null:me.rank,0,2,closed?(lb.opens_at?'leaderboard opens in '+fmtUntil(lb.opens_at):'leaderboard disabled'):'of '+rankings(db).length],['Submissions',db.history.length,0,0,'total']].map(([label,n,dec,pad,unit])=><Item key={label}><span className="caps">{label}</span><strong className="pixel">{n==null?"—":<Count value={n} decimals={dec} pad={pad}/>}</strong><span className="unit">{unit}</span></Item>)}</Stagger>
  <Reveal><Progress history={db.history}/></Reveal>
- <Reveal as="section" className="history"><Prompt>cynaptics history</Prompt><h3>Submission history</h3>{db.history.map(h=><details key={h.id}><summary><span className="file">{h.name}</span><span className={'tag '+(h.status==='Failed'?'err':h.status==='Completed'?'ok':'')}>{h.status}</span><b>{h.score!=null?h.score.toFixed(2)+'%':'—'}</b><ChevronDown size={18} strokeWidth={1.5}/></summary><p>{h.date} · {h.error||(h.f1?'Macro F1 '+h.f1+'%':h.status)}</p>{!h.sample&&h.score!=null&&<Report id={h.id}/>}</details>)}</Reveal></div>
+ <Reveal as="section" className="history"><Prompt>cynaptics history</Prompt><h3>Submission history</h3>{db.history.map(h=><details key={h.id}><summary><span className="file">{h.name}</span><Status value={h.status}/><b>{h.score!=null?h.score.toFixed(2)+'%':'—'}</b><ChevronDown size={18} strokeWidth={1.5}/></summary><p>{h.date} · {outcome(h)}</p>{!h.sample&&h.score!=null&&<Report id={h.id}/>}</details>)}</Reveal>
+ <Updates db={db} reload={reload}/>
+ <CliSessions key={approvals}/></div>
 }
 
 function Admin(){
  // `cynaptics login` opened by an organiser: say why instead of leaving the terminal waiting.
  const cli=new URLSearchParams(location.search).get('sdk')
  useEffect(()=>{if(!cli)location.replace('./admin.html#/admin')},[])
- return cli?<div className="wrap page card"><h3>The Cynaptics CLI is for student accounts</h3><p>You are signed in as an organiser. Press Ctrl+C in your terminal. To use the CLI, sign out and sign in with a student account, or <a className="link" href="./admin.html#/admin">open the dashboard</a>.</p></div>
-  :<p className="wrap page">Opening dashboard…</p>
+ return cli?<div className="wrap page card"><h3>The Cynaptics CLI is for student accounts</h3><p>You are signed in as an organiser. Press Ctrl+C in your terminal. To use the CLI, sign out and sign in with a student account, or <a className="link" href="./admin.html#/admin">open the admin console</a>.</p></div>
+  :<p className="wrap page muted" role="status">Opening the admin console…</p>
 }
 
 function App(){
@@ -311,22 +343,21 @@ function App(){
  const view=!restricted?page:!account?'signin':admin?'admin':page==='submit'?'submit':'info'
  const showSamplePodium = view === 'home' && (!account || (canPreview && samples))
  const Page={home:Home,leaderboard:Board,submit:Submit,about:About,info:Info,admin:Admin,signin:SignIn}[view]
- const head=view==='leaderboard'?{...heads.leaderboard,sub:db.competition?.revealed?'Final rankings · private split':db.competition?.frozen?'Public rankings are frozen':'Best score per student on the public split'}:heads[view]
+ const head=view==='leaderboard'?{...heads.leaderboard,sub:hiddenBoard(db.competition?.leaderboard,db.role)?'Disabled for now':db.competition?.revealed?'Final rankings · private split':db.competition?.frozen?'Public rankings are frozen':'Best score per student on the public split'}:heads[view]
  const links=['home','leaderboard',...(admin?[]:['submit']),'about',...(admin?['admin']:account?['info']:[])]
  return <MotionConfig reducedMotion="user"><header className={'top'+(scrolled?' scrolled':'')}><div className="wrap top-row"><Logo/>
- <nav className={open?'open':''} aria-label="Main">{links.map(p=><a key={p} aria-current={view===p?'page':undefined} href={'#'+p} onClick={e=>navigate(e,p)}>{p==='about'?'Guide':routes[p]}{view===p&&<motion.span layoutId="nav-ink" className="nav-ink" transition={SPRING}/>}</a>)}</nav>
+ <nav className={open?'open':''} aria-label="Main">{links.map(p=><a key={p} aria-current={view===p?'page':undefined} href={'#'+p} onClick={e=>navigate(e,p)}>{routes[p]}{view===p&&<motion.span layoutId="nav-ink" className="nav-ink" transition={SPRING}/>}</a>)}</nav>
  <div className="top-actions">{account?<button className="btn small-btn" onClick={signOut}>Sign out <LogOut size={16} strokeWidth={1.5}/></button>:<a className="btn small-btn" href="#signin" onClick={e=>navigate(e,'signin')}><LockKeyhole size={16} strokeWidth={1.5}/>Sign in</a>}
  <button aria-label="Menu" aria-expanded={open} className="menu" onClick={()=>toggle(!open)}>{open?<X size={20} strokeWidth={1.5}/>:<Menu size={20} strokeWidth={1.5}/>}</button></div></div></header>
  <motion.main key={view} className={'view-'+view} {...pageMotion} initial={vt?false:pageMotion.initial}>{head&&<div className="title"><div className="wrap title-row"><div><Prompt className="on-sky">{head.cmd}</Prompt><Pixel className="lit">{head.title}</Pixel>{head.sub&&<p>{head.sub}</p>}</div>{local&&view!=='about'&&<span className="chip">Local · Simulated inference</span>}</div></div>}
  {canPreview&&<div className="wrap sample-toggle"><span>{samples?'Sample scores and rankings':'Showing your own results'}</span>
   <button className="link" onClick={()=>{sessionStorage.setItem('hide-samples',samples?'1':'0');setSamples(!samples)}}>{samples?'Hide sample data':'Show sample data'}</button></div>}
- {account===undefined&&restricted?<p className="wrap page">Checking your session…</p>:
+ {account===undefined&&restricted?<p className="wrap page muted" role="status">Checking your session…</p>:
   account&&!admin&&restricted&&!account.display_name&&!new URLSearchParams(location.search).get('sdk')?<Registration account={account} done={setAccount}/>:
-  account&&needsData&&(!data||data.error)?<p className="wrap page">{data?.error||'Loading competition…'} {data?.error&&<button onClick={reload}>Retry</button>}</p>:
-  <><Page key={page+db.role} db={db} account={account} reload={reload} onLogin={signIn} error={error} showSamplePodium={showSamplePodium}/>
-  {account&&!admin&&['home','info'].includes(view)&&<Updates db={db} reload={reload}/>}</>}</motion.main>
+  account&&needsData&&(!data||data.error)?data?.error?<div className="wrap page"><p className="alert" role="alert">{data.error}</p><button className="btn small-btn retry" onClick={reload}>Try again</button></div>:<p className="wrap page muted" role="status">Loading competition…</p>:
+  <Page key={page+db.role} db={db} account={account} reload={reload} onLogin={signIn} error={error} showSamplePodium={showSamplePodium}/>}</motion.main>
  <footer className="foot"><div className="wrap foot-row"><div className="foot-brand"><Logo/><p>Cynaptics Club, IIT Indore. This year's inductions run as an open challenge for first-year students.</p></div>
- <nav aria-label="Footer">{['leaderboard','submit','about'].map(p=><a key={p} href={'#'+p}>{p==='about'?'Competition guide':routes[p]}</a>)}<Kit/></nav></div>
- <div className="wrap foot-meta"><span>{showSamplePodium?'Induction preview · Sample data':local?'Local test · Simulated inference':'Cynaptics Inductions'}</span><span className="mono">❯ cynaptics --version 0.1</span></div></footer></MotionConfig>
+ <nav aria-label="Footer">{['leaderboard','submit','about'].map(p=><a key={p} href={'#'+p}>{routes[p]}</a>)}<Kit/></nav></div>
+ <div className="wrap foot-meta"><span>{showSamplePodium?'Induction preview · Sample data':local?'Local test · Simulated inference':'Cynaptics Inductions'}</span><span className="mono">❯ cynaptics {CLI_VERSION}</span></div></footer></MotionConfig>
 }
 createRoot(document.getElementById('root')).render(<App/>)

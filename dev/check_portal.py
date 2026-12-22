@@ -67,14 +67,20 @@ def check():
             for name,role in (("owner","super_admin"),("admin","admin"),("student","student")):
                 assert call("me",name)["role"]==role
             call("admin/overview",expected=404)
-            assert call("admin/admins","owner")=={"locked":"owner@iiti.ac.in","admins":["admin@iiti.ac.in"]}
+            assert call("admin/admins","owner")=={"locked":"owner@iiti.ac.in","admins":["admin@iiti.ac.in"],
+                                                  "owners":[],"manage_owners":True}
             change=dict(email="committee@iiti.ac.in",reason="Contract check only",confirmation="committee@iiti.ac.in")
             call("admin/admins","admin","PUT",403,json=change)
             call("admin/admins","owner","PUT",400,json=dict(change,confirmation="wrong"))
             for method in ("PUT","DELETE"):
                 call("admin/admins","owner",method,json=change)
                 call("admin/admins","owner",method,409,json=change)
-            print("Login contract and role boundaries OK")
+            owner=dict(change,role="owner")
+            call("admin/admins","owner","PUT",json=owner)
+            assert call("admin/admins","owner")["owners"]==["committee@iiti.ac.in"]
+            call("admin/admins","owner","DELETE",json=owner)
+            assert call("admin/admins","owner")["owners"]==[]
+            print("Login contract, role boundaries and owner grants OK")
             sections=(portal/"console/admin/lib.ts").read_text(encoding="utf8").split("const SECTIONS = [")[1].split("]")[0]
             for section in re.findall("'([a-z]+)'",sections):
                 assert isinstance(call("admin/data/"+section,"admin"),list)
@@ -115,7 +121,8 @@ def check():
             competition,quota=call("competition"),call("quota")
             assert call("competition/stats",None)=={
                 "end":competition["end"],"ranked_students":0,"max_zip_mb":competition["max_zip_mb"],
-                "limit":quota["limit"],"hours":quota["hours"],"portal":None}
+                "limit":quota["limit"],"hours":quota["hours"],"portal":None,
+                "leaderboard":{"open":True,"opens_at":0}}
             def set_limit(key,value,role="owner",expected=200):
                 call(f"admin/action/settings/{key}/set",role,"POST",expected,
                      json=dict(value=str(value),confirmation=key,reason="Check live submission rules"))
@@ -173,6 +180,15 @@ def check():
             assert not (root/"scratch"/upload["id"]).exists()
             assert call("leaderboard/me")["score"]==row["public_score"]
             assert call("competition/stats",None)["ranked_students"]==len(call("leaderboard"))==1
+            set_limit("leaderboard",0,"admin",403)
+            set_limit("leaderboard_opens",2)
+            closed=call("competition")["leaderboard"]
+            assert not closed["open"] and closed["opens_at"]>time.time()+86400
+            assert call("leaderboard")==[] and call("leaderboard/me") is None
+            assert len(call("leaderboard","admin"))==1
+            set_limit("leaderboard",1)
+            assert call("competition")["leaderboard"]=={"open":True,"opens_at":0} and call("leaderboard/me")["rank"]==1
+            print("Leaderboard switch hides rankings from students only")
             assert call("admin/data/submissions","admin")[0]["public_score"]==row["public_score"]
             shortlist=call("admin/shortlists","admin","POST",json=dict(name="Interview",top=1,minimum=0,private=False))
             sid=str(shortlist["id"])

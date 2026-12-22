@@ -4,8 +4,8 @@ import { useSyncExternalStore } from 'react'
  * Poll rate shared by every live query:
  *   5 s while the user is active, 30 s after 60 s with no input, paused while hidden.
  */
-export const ACTIVE_MS = 5_000
-export const IDLE_MS = 30_000
+const ACTIVE_MS = 5_000
+const IDLE_MS = 30_000
 const IDLE_AFTER = 60_000
 
 type State = 'active' | 'idle' | 'hidden'
@@ -27,8 +27,7 @@ if (typeof window !== 'undefined') {
   }, 5_000)
 }
 
-export function getActivity(): State { return state }
-export function useActivity(): State {
+function useActivity(): State {
   return useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, () => state, () => 'active')
 }
 

@@ -1,14 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { m, animate, useInView } from 'framer-motion'
-import { useEffect, useRef } from 'react'
+import { m } from 'framer-motion'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, ApiError } from '../../api'
-import { ErrorPanel, Spinner } from '../../components/ui'
+import { ErrorPanel, Prompt, Sev, Spinner, StatusBadge, Terminal } from '../../components/ui'
 import { usePollInterval } from '../../lib/activity'
+import { fmtTime } from '../../lib/format'
 import { color, font } from '../../tokens'
 import { AdminTitle } from '../AdminApp'
+import { Stat } from '../components/Stat'
 import { useMentorSummary } from './Mentors'
 import { cell, SEVERITY_ORDER } from '../lib'
 
@@ -16,7 +17,7 @@ interface OverviewData {
   users: number; active: number; submissions: number; today: number; queued: number
   user_errors: number; platform_errors: number
   cases: { severity: string; total: number }[]
-  hourly: { hour: number | string; total: number }[]
+  hourly: { hour: number; total: number }[]
   distribution: { score: number; total: number }[]
   running: Record<string, unknown>[]
   system: Record<string, unknown>
@@ -34,15 +35,17 @@ export default function Overview() {
   if (q.error) return <ErrorPanel error={q.error} onRetry={() => q.refetch()} />
   const d = q.data
   const wait = Math.round(d.estimated_queue_minutes)
-  const stats: { label: string; value: number; note: string; to?: string; link?: string }[] = [
-    { label: 'Students', value: d.users, note: `${n(d.active)} active` },
-    
+  const stats = [
+    { label: 'Students', value: d.users, note: `${n(d.active)} active in the last 24 hours` },
     { label: 'Submissions', value: d.submissions, note: `${n(d.today)} in the last 24 hours` },
     { label: 'In queue', value: d.queued, note: `About ${wait} min to drain`, to: '/admin/queue', link: 'View queue' },
     { label: 'Failed', value: d.user_errors + d.platform_errors, note: `${n(d.user_errors)} student code · ${n(d.platform_errors)} platform` },
   ]
   const cases = [...d.cases].sort((a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9))
-  const hourly = d.hourly.map((h) => ({ ...h, label: typeof h.hour === 'number' && h.hour > 0 ? new Date(h.hour * (h.hour > 1e9 ? 1000 : 3600000)).toLocaleTimeString([], { hour: '2-digit' }) : String(h.hour) }))
+  // The API returns only hours that had submissions. Fill the gaps so the axis is a real 24-hour timeline.
+  const thisHour = Math.floor(Date.now() / 3_600_000)
+  const perHour = new Map(d.hourly.map((h) => [Number(h.hour), h.total]))
+  const hourly = Array.from({ length: 24 }, (_, i) => thisHour - 23 + i).map((h) => ({ total: perHour.get(h) ?? 0, label: fmtTime(h * 3600) }))
   const peak = Math.max(1, ...d.distribution.map((b) => b.total))
   const scored = d.distribution.reduce((a, b) => a + b.total, 0)
   const top = d.distribution.reduce((a, b) => (b.total > a.total ? b : a), d.distribution[0] ?? { score: 0, total: 0 })
@@ -52,19 +55,13 @@ export default function Overview() {
       <AdminTitle title="Overview" sub={`Metric ${String(d.system?.metric ?? '')} · ${classes} classes · private split ${d.system?.private_split ? 'enabled' : 'disabled'}`} />
       {d.capacity_warning && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-amber/60 bg-amber/15 px-4 py-3 text-sm font-medium text-navy-900" data-testid="capacity-warning">
-          <AlertTriangle className="h-4 w-4" strokeWidth={1.5} aria-hidden /> Capacity warning: the queue is close to the daily GPU capacity ({d.daily_capacity}/day, ~{wait} min to drain).
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden /> Capacity warning: the queue is close to the daily GPU capacity ({d.daily_capacity}/day, ~{wait} min to drain).
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((s, i) => (
-          <m.div key={s.label} className="panel flex flex-col p-5" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.2, 0, 0, 1], delay: 0.05 + i * 0.06 }}>
-            <div className="flex items-baseline justify-between gap-2 text-sm text-navy-500">{s.label}{s.to && <Link to={s.to} className="inline-flex items-center gap-1 text-sm font-medium">{s.link} <ArrowRight className="h-4 w-4" strokeWidth={1.5} aria-hidden /></Link>}</div>
-            <div className="mt-3 text-[40px] font-medium leading-none tabular-nums text-navy-900"><Count value={s.value} /></div>
-            <div className="mt-3 text-sm text-navy-500">{s.note}</div>
-          </m.div>
-        ))}
+        {stats.map((s, i) => <Stat key={s.label} index={i} {...s} />)}
       </div>
-      <Link to="/admin/mentors" className="panel flex flex-wrap items-center justify-between gap-3 p-5">
+      <Link to="/admin/mentors" className="panel flex flex-wrap items-center justify-between gap-3 p-5 no-underline hover:border-navy-300 hover:no-underline">
         <span className="panel-title">Mentors</span>
         <span className="text-sm text-navy-500">
           {mentors.data
@@ -113,38 +110,16 @@ export default function Overview() {
         <section className="panel p-5">
           <h2 className="mb-4 panel-title">Open integrity cases</h2>
           {cases.length === 0 ? <p className="text-sm text-navy-500">No open cases</p> : (
-            <ul className="divide-y divide-line">{cases.map((c) => <li key={c.severity}><Link to={`/admin/cases?severity=${c.severity}`} className="flex h-11 items-center justify-between no-underline hover:no-underline"><Sev s={c.severity} /><span className="inline-flex items-center gap-2 text-sm tabular-nums text-navy-900">{c.total} <ArrowRight className="h-4 w-4 text-navy-500" strokeWidth={1.5} aria-hidden /></span></Link></li>)}</ul>
+            <ul className="divide-y divide-line">{cases.map((c) => <li key={c.severity}><Link to={`/admin/cases?severity=${c.severity}`} className="flex h-11 items-center justify-between no-underline hover:no-underline"><Sev s={c.severity} /><span className="inline-flex items-center gap-2 text-sm tabular-nums text-navy-900">{c.total} <ArrowRight className="h-4 w-4 text-navy-500" aria-hidden /></span></Link></li>)}</ul>
           )}
         </section>
-        <section className="overflow-hidden rounded-lg border border-navy-700 bg-navy-900 text-white lg:col-span-2">
-          <div className="flex h-9 items-center gap-2 border-b border-navy-700 bg-navy-800 px-4"><span className="h-2.5 w-2.5 rounded-full bg-coral" /><span className="h-2.5 w-2.5 rounded-full bg-amber" /><span className="h-2.5 w-2.5 rounded-full bg-lime" /><span className="ml-2 font-mono text-xs text-navy-300">gpu worker</span></div>
-          <div className="p-5 font-mono text-sm">
-            <p className="text-navy-300"><span className="text-sky-500">❯</span> cynaptics queue --running</p>
-            {d.running.length === 0 ? <p className="mt-3 text-navy-300"># nothing running</p> : (
-              <ul className="mt-3 space-y-1">{d.running.map((j, i) => <li key={String(j.id ?? i)} className="flex flex-wrap gap-x-6 border-t border-dashed border-navy-700 py-2 first:border-0"><span className="text-sky-500">submission #{cell(j.submission_id)}</span><span>{cell(j.status).toLowerCase()}</span>{j.started_at ? <span className="text-navy-300">{cell(j.started_at)}</span> : null}</li>)}</ul>
-            )}
-          </div>
-        </section>
+        <Terminal title="gpu worker" className="lg:col-span-2">
+          <Prompt>cynaptics queue --running</Prompt>
+          {d.running.length === 0 ? <p className="mt-3 font-mono text-navy-300"># nothing running</p> : (
+            <ul className="mt-3 font-mono">{d.running.map((j, i) => <li key={String(j.id ?? i)} className="flex flex-wrap items-center gap-x-6 border-t border-dashed border-navy-700 py-2 first:border-0"><span className="text-sky-500">submission #{cell(j.submission_id)}</span><StatusBadge status={String(j.status)} />{j.started_at ? <span className="text-navy-300">{cell(j.started_at, 'started_at')}</span> : null}</li>)}</ul>
+          )}
+        </Terminal>
       </div>
     </div>
   )
-}
-
-export function Sev({ s }: { s: string }) {
-  const bg = s === 'HIGH' ? 'bg-coral/15' : s === 'MEDIUM' ? 'bg-amber/25' : 'bg-paper'
-  const dot = s === 'HIGH' ? 'bg-coral' : s === 'MEDIUM' ? 'bg-amber' : 'bg-navy-300'
-  return <span className={`caps inline-flex items-center gap-2 rounded-[4px] px-2 py-1 text-navy-900 ${bg}`}><span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />{s.toLowerCase()}</span>
-}
-
-function Count({ value }: { value: number }) {
-  const ref = useRef<HTMLSpanElement>(null)
-  const current = useRef(0)
-  const seen = useInView(ref, { once: true })
-  useEffect(() => {
-    if (!seen || !ref.current) return
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { current.current = value; ref.current.textContent = n(value); return }
-    const a = animate(current.current, value, { duration: 0.9, ease: [0.2, 0, 0, 1], onUpdate: (v) => { current.current = v; if (ref.current) ref.current.textContent = n(Math.round(v)) } })
-    return () => a.stop()
-  }, [seen, value])
-  return <span ref={ref}>{n(0)}</span>
 }

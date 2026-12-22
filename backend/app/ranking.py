@@ -1,4 +1,6 @@
 """Call within the transaction that changes score eligibility."""
+import time
+
 from sqlalchemy import text
 
 
@@ -13,6 +15,14 @@ def submission_limits(state, cfg):
         "submission_window_hours": int(state.get("submission_window_hours", cfg.submission_window_hours)),
         "max_zip_mb": min(int(state.get("max_zip_mb", cfg.max_zip_mb)), cfg.max_unzipped_mb),
     }
+
+
+def leaderboard_state(state, now=None):
+    """Whether students may see rankings. Off with an opening time opens by itself at that time."""
+    now = time.time() if now is None else now
+    opens = int(state.get("leaderboard_opens", "0") or 0)
+    shown = state.get("leaderboard", "1") != "0" or 0 < opens <= now
+    return {"open": shown, "opens_at": 0 if shown else opens}
 
 
 async def rebuild(conn):

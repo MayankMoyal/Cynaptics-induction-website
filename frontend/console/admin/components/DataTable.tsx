@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, Search } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ErrorPanel, Spinner, cx } from '../../components/ui'
+import { createPortal } from 'react-dom'
+import { ErrorPanel, Sev, Spinner, StatusBadge, cx } from '../../components/ui'
 import { toast } from '../../components/toast'
-import { roleLabel } from '../../auth/AuthProvider'
 import { errorMessage } from '../../api'
-import { cell, exportCsv, PAGE_SIZE, useAdminData, type Row } from '../lib'
+import { cell, columnLabel, exportCsv, PAGE_SIZE, useAdminData, type Row } from '../lib'
 
 interface Props {
   section: string
@@ -55,38 +55,38 @@ export function DataTable({ section, defaultColumns, initialQuery = '', onRowCli
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
         <label className="relative min-w-56 flex-1">
           <span className="sr-only">Search {section}</span>
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <input className="field h-9 min-h-9 py-1 pl-8 text-sm" placeholder={placeholder || `Search all ${section} columns`} value={input} onChange={(e) => setInput(e.target.value)} />
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-500" aria-hidden />
+          <input className="field h-9 min-h-9 py-1 pl-8 text-sm" placeholder={placeholder || `Search ${section}`} value={input} onChange={(e) => setInput(e.target.value)} />
         </label>
         {toolbar}
         <div className="relative">
-          <button onClick={() => setPicker((p) => !p)} className="btn-quiet" aria-expanded={picker}><Columns3 className="h-4 w-4" strokeWidth={1.5} aria-hidden /> Columns</button>
+          <button onClick={() => setPicker((p) => !p)} className="btn-quiet" aria-expanded={picker}><Columns3 className="h-4 w-4" aria-hidden /> Columns</button>
           {picker && (
             <div className="absolute right-0 z-20 mt-1 max-h-72 w-56 overflow-y-auto rounded-md border border-line bg-white p-2 shadow-[0_16px_32px_-16px_#111a2e40]">
               {allCols.map((c) => (
                 <label key={c} className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-paper">
-                  <input type="checkbox" checked={shown.includes(c)} onChange={() => toggle(c)} /> <span className="font-mono text-xs">{c}</span>
+                  <input type="checkbox" checked={shown.includes(c)} onChange={() => toggle(c)} /> {columnLabel(c)}
                 </label>
               ))}
             </div>
           )}
         </div>
-        <button onClick={() => exportCsv(section, q).catch((e) => toast(errorMessage(e), 'error'))} className="btn-quiet"><Download className="h-4 w-4" strokeWidth={1.5} aria-hidden /> CSV</button>
+        <button onClick={() => exportCsv(section, q).catch((e) => toast(errorMessage(e), 'error'))} className="btn-quiet"><Download className="h-4 w-4" aria-hidden /> CSV</button>
       </div>
       {data.error ? <div className="p-3"><ErrorPanel error={data.error} onRetry={() => data.refetch()} /></div> : (
         <div className="relative overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead className="border-b border-line text-navy-500">
-              <tr>{shown.map((c) => <th key={c} className="whitespace-nowrap px-4 py-3 font-mono text-[12px] font-medium">{c}</th>)}{actions && <th className="px-4 py-3"><span className="sr-only">Actions</span></th>}</tr>
+              <tr>{shown.map((c) => <th key={c} className="whitespace-nowrap px-4 py-3 font-medium">{columnLabel(c)}</th>)}{actions && <th className="sticky right-0 bg-white px-4 py-3"><span className="sr-only">Actions</span></th>}</tr>
             </thead>
             <tbody>
               {data.isPending && <tr><td className="p-4" colSpan={shown.length + 1}><Spinner /></td></tr>}
               {!data.isPending && rows.length === 0 && <tr><td className="p-8 text-center text-navy-500" colSpan={shown.length + 1}>No rows</td></tr>}
               {rows.map((r, i) => (
                 <tr key={String(r.id ?? r.uid ?? i)} onClick={onRowClick ? () => onRowClick(r) : undefined}
-                  className={cx('border-t border-line align-middle transition-colors first:border-t-0', onRowClick && 'cursor-pointer hover:bg-paper')}>
-                  {shown.map((c) => <td key={c} className="h-11 max-w-[22rem] truncate px-4 font-mono text-[12px] text-navy-900" title={c === 'role' ? roleLabel(r[c]) : cell(r[c])}>{c === 'role' ? roleLabel(r[c]) : cell(r[c])}</td>)}
-                  {actions && <td className="whitespace-nowrap px-4 py-2 text-right" onClick={(e) => e.stopPropagation()}>{actions(r)}</td>}
+                  className={cx('group border-t border-line align-middle transition-colors first:border-t-0', (onRowClick || actions) && 'hover:bg-paper', onRowClick && 'cursor-pointer')}>
+                  {shown.map((c) => <td key={c} className="h-11 max-w-[22rem] truncate px-4 font-mono text-[12px] text-navy-900" title={cell(r[c], c)}><Value k={c} v={r[c]} /></td>)}
+                  {actions && <td className="sticky right-0 whitespace-nowrap bg-white px-4 py-2 text-right transition-colors group-hover:bg-paper shadow-[-12px_0_12px_-12px_#111a2e29]" onClick={(e) => e.stopPropagation()}>{actions(r)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -104,7 +104,17 @@ export function DataTable({ section, defaultColumns, initialQuery = '', onRowCli
   )
 }
 
-export function ActionMenu({ items }: { items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
+/** Statuses, severities and levels are tags in every table; everything else is text. */
+export function Value({ k, v }: { k: string; v: unknown }) {
+  if (typeof v === 'string' && v) {
+    if (k === 'severity') return <Sev s={v} />
+    if (k === 'status' || k === 'level') return <StatusBadge status={v} />
+  }
+  return <>{cell(v, k)}</>
+}
+
+/** Row actions. One or two are buttons; more collapse into one menu, unless `inline` lays them out on the page. */
+export function ActionMenu({ items, inline }: { inline?: boolean; items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null)
   useEffect(() => {
     if (!pos) return
@@ -113,27 +123,26 @@ export function ActionMenu({ items }: { items: { label: string; onClick: () => v
     window.addEventListener('scroll', close, true); window.addEventListener('resize', close); window.addEventListener('keydown', key)
     return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', key) }
   }, [pos])
-  const chip = (danger?: boolean) => cx('inline-flex h-7 items-center rounded-[6px] border px-2.5 text-xs font-medium transition-colors disabled:opacity-40', danger ? 'border-coral/60 text-navy-900 hover:bg-coral/10' : 'border-line bg-white text-ink hover:bg-paper')
-  if (items.length <= 4) return (
+  if (inline || items.length <= 2) return (
     <div className="inline-flex flex-wrap justify-end gap-1">
-      {items.map((it) => <button key={it.label} disabled={it.disabled} onClick={it.onClick} className={chip(it.danger)}>{it.label}</button>)}
+      {items.map((it) => <button key={it.label} disabled={it.disabled} onClick={it.onClick} className={cx('btn-sm', it.danger && 'danger')}>{it.label}</button>)}
     </div>
   )
-  /* Long action sets collapse into one menu, fixed to the viewport so the table's scroll box cannot clip it. */
+  /* The menu is drawn on the page body, so neither the table's scroll box nor the sticky column can cover it. */
   const height = items.length * 32 + 8
   return (
     <>
-      <button aria-haspopup="menu" aria-expanded={!!pos} className={cx(chip(), 'gap-1')}
+      <button aria-haspopup="menu" aria-expanded={!!pos} className="btn-sm"
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); const below = r.bottom + 4 + height < innerHeight; setPos(pos ? null : { top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - height), right: innerWidth - r.right }) }}>
-        Actions <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+        Actions <ChevronDown className="h-3.5 w-3.5" aria-hidden />
       </button>
-      {pos && <>
+      {pos && createPortal(<>
         <div className="fixed inset-0 z-40" onClick={() => setPos(null)} />
         <div role="menu" style={{ top: pos.top, right: pos.right }} className="fixed z-50 w-48 rounded-md border border-line bg-white p-1 text-left shadow-[0_16px_32px_-16px_#111a2e40]">
           {items.map((it, i) => <button role="menuitem" key={it.label} disabled={it.disabled} onClick={() => { setPos(null); it.onClick() }}
-            className={cx('flex h-8 w-full items-center rounded-[6px] px-3 text-sm transition-colors hover:bg-paper disabled:opacity-40', it.danger ? 'text-navy-900 hover:bg-coral/10' : 'text-ink', it.danger && !items[i - 1]?.danger && i > 0 && 'mt-1 border-t border-line pt-1')}>{it.label}</button>)}
+            className={cx('flex h-8 w-full items-center rounded-token px-3 text-sm transition-colors hover:bg-paper disabled:opacity-40', it.danger ? 'text-navy-900 hover:bg-coral/10' : 'text-ink', it.danger && !items[i - 1]?.danger && i > 0 && 'mt-1 border-t border-line pt-1')}>{it.label}</button>)}
         </div>
-      </>}
+      </>, document.body)}
     </>
   )
 }

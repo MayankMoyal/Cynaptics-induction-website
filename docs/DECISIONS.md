@@ -33,3 +33,7 @@ Per-minute request limits are per-worker memory buckets; the hourly upload limit
 ## Mentors
 
 Mentor assignments live in their own table because organisers assign them before students sign in. A verified email match wins over a self-entered roll number.
+
+## Owners and leaderboard
+
+Additional owners are rows in the admins table with role owner, so a grant made before first sign-in applies on arrival and removal is immediate. users.role mirrors it for listings and is recalculated at startup. The leaderboard switch is two settings, leaderboard and leaderboard_opens. The opening time is stored as a Unix time so the countdown is the same for everyone. Students get an empty list rather than an error, so older CLI versions keep working.

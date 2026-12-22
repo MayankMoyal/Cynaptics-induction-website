@@ -1,8 +1,8 @@
 const sample={
  history:[
- {name:'resnet_v3.zip',score:91.24,status:'Completed',date:'12 Dec 2026',f1:90.78},
- {name:'resnet_v2.zip',score:null,status:'Failed',date:'11 Dec 2026',error:'The predictor returned an unknown class. Check your label order.'},
- {name:'baseline.zip',score:84.36,status:'Completed',date:'10 Dec 2026',f1:82.61}
+ {name:'resnet_v3.zip',score:91.24,status:'COMPLETED',date:'12 Dec 2026',f1:90.78},
+ {name:'resnet_v2.zip',score:null,status:'FAILED_USER_ERROR',date:'11 Dec 2026',error:'The predictor returned an unknown class. Check your label order.'},
+ {name:'baseline.zip',score:84.36,status:'COMPLETED',date:'10 Dec 2026',f1:82.61}
  ]
 }
 const names=['Kabir Shah','Dia Kapoor','Arjun Das','Mira Sinha','Ishaan Mehta','Ananya Rao','Dev Batra','Zoya Patel','Neel Nair','Tara Bose','Aryan Jain','Aditi Singh']

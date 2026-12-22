@@ -11,10 +11,10 @@ Use /api/v1 as the prefix. Attach a Firebase bearer ID token. Health and readine
 | Messages | GET /announcements, /notifications and POST /announcements/{id}/read or /notifications/{id}/read |
 | Administration | GET /admin/overview, /admin/data/{section}, /admin/cases/{id}/evidence |
 | Changes | POST /admin/action/{section}/{target}/{action}, /admin/announcements or /admin/shortlists |
-| Roles | GET, PUT or DELETE /admin/admins |
+| Roles | GET, PUT or DELETE /admin/admins with `email`, `reason`, `confirmation` and `role` (`admin` or `owner`) |
 | Mentors | POST /admin/mentors/import (CSV text, optional replace), GET /admin/mentors/summary, GET, PUT or DELETE /admin/mentors/user/{uid} |
 
-POST /uploads/init refuses before any bytes are sent: 409 when the student already has a submission in progress and 429 when the quota is used up. Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. GET /me and PATCH /me include `mentor` (name, email, phone or null). Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export. GET /competition/stats includes `portal`, the page the CLI opens for login, or null when PORTAL_URL is unset in development.
+POST /uploads/init refuses before any bytes are sent: 409 when the student already has a submission in progress and 429 when the quota is used up. Completion returns 202 on acceptance. Repeating completion on the same ID recovers the original ID. Missing chunks return 409. Poll clients use If-None-Match. GET /me and PATCH /me include `mentor` (name, email, phone or null). GET /admin/admins returns `locked` (the primary owner), `owners`, `admins` and `manage_owners`; only the primary owner may grant or remove Owner. GET /competition and /competition/stats include `leaderboard` with `open` and `opens_at` (Unix seconds, 0 when not scheduled). While it is closed, /leaderboard returns an empty list and /leaderboard/me null for students; admins get the full rows. The owner-only settings `leaderboard` (0 or 1) and `leaderboard_opens` (days from now) control it. Role checks return 404 for students entering admin routes. The admin record endpoint accepts q, offset and export. GET /competition/stats includes `portal`, the page the CLI opens for login, or null when PORTAL_URL is unset in development.
 
 ## Python SDK
 

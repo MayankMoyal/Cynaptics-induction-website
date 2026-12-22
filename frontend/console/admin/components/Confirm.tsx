@@ -25,6 +25,8 @@ export interface ConfirmRequest {
   value?: ValueSpec
   caseId?: string | number
   danger?: boolean
+  /** Only a yes or no, for changes that take no reason. */
+  quick?: boolean
   onDone?: (res: unknown) => void
   /** Custom sender (e.g. PUT /admin/admins). Defaults to POST /admin/action/... */
   send?: (body: { reason: string; confirmation: string; value?: string | number; case?: string | number }) => Promise<unknown>
@@ -47,6 +49,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 /** Settings use a single confirmation. Other actions retain their existing safeguards. */
 function ConfirmDialog({ req, onClose }: { req: ConfirmRequest; onClose: () => void }) {
   const setting = req.section === 'settings' && req.action === 'set'
+  const quick = setting || !!req.quick
   const [reason, setReason] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [value, setValue] = useState(req.value?.kind === 'bool' ? '1' : '')
@@ -77,14 +80,14 @@ function ConfirmDialog({ req, onClose }: { req: ConfirmRequest; onClose: () => v
   }
 
   const valueResult = parsedValue()
-  const ok = !(valueResult instanceof Error) && (setting ? valueResult !== undefined : reason.trim().length >= 10 && confirmation === target)
+  const ok = !(valueResult instanceof Error) && (quick ? !setting || valueResult !== undefined : reason.trim().length >= 10 && confirmation === target)
 
   async function submit() {
     setErr(null); setFieldErr({})
     if (!ok || busy) return
     setBusy(true)
     const body = {
-      reason: setting ? `Changed ${req.title?.replace(/^Set /, '') || target} to ${v?.kind === 'bool' ? (valueResult ? 'On' : 'Off') : value}` : reason.trim(),
+      reason: setting ? `Changed ${req.title || target} to ${v?.kind === 'bool' ? (valueResult ? 'On' : 'Off') : value}` : reason.trim(),
       confirmation: setting ? target : confirmation,
       ...(v ? { value: valueResult as string | number } : {}),
       ...(req.caseId != null ? { case: req.caseId } : {})
@@ -104,18 +107,18 @@ function ConfirmDialog({ req, onClose }: { req: ConfirmRequest; onClose: () => v
   return (
     <Modal open onClose={onClose} title={req.title || `${req.action} · ${req.section}`}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }} data-testid="confirm-dialog">
-        {req.description && <div className="text-sm text-muted">{req.description}</div>}
+        {req.description && <div className="text-sm text-navy-500">{req.description}</div>}
         {v && (
           <Field label={v.label || 'Value'} error={fieldErr.value || (value !== '' && valueResult instanceof Error ? valueResult.message : undefined)}>
             {(id, d) =>
               v.kind === 'textarea' ? <textarea id={id} aria-describedby={d} className="field min-h-24" value={value} onChange={(e) => setValue(e.target.value)} placeholder={v.placeholder} />
               : v.kind === 'select' ? <select id={id} aria-describedby={d} className="field" value={value} onChange={(e) => setValue(e.target.value)}><option value="">Select…</option>{v.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-              : v.kind === 'bool' ? <select id={id} aria-describedby={d} className="field" value={value} onChange={(e) => setValue(e.target.value)}><option value="1">1 · on</option><option value="0">0 · off</option></select>
+              : v.kind === 'bool' ? <select id={id} aria-describedby={d} className="field" value={value} onChange={(e) => setValue(e.target.value)}><option value="1">On</option><option value="0">Off</option></select>
               : <input autoFocus={setting} id={id} aria-describedby={d} className="field" type={v.kind === 'number' ? 'number' : v.kind === 'datetime' ? 'datetime-local' : 'text'} min={v.min} max={v.max} value={value} onChange={(e) => setValue(e.target.value)} placeholder={v.placeholder} name="value" />
             }
           </Field>
         )}
-        {!setting && <>
+        {!quick && <>
         <Field label="Reason (at least 10 characters, audit-logged)" error={fieldErr.reason}>
           {(id, d) => <textarea id={id} aria-describedby={d} className="field min-h-20" value={reason} onChange={(e) => setReason(e.target.value)} name="reason" />}
         </Field>
@@ -125,7 +128,7 @@ function ConfirmDialog({ req, onClose }: { req: ConfirmRequest; onClose: () => v
         </>}
         {err != null && <ErrorPanel error={err} />}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="h-10 rounded-token px-4 text-sm font-medium text-ink hover:bg-paper">Cancel</button>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" variant={req.danger ? 'danger' : 'primary'} disabled={!ok || busy} loading={busy}>{setting ? 'Confirm change' : `Confirm ${req.action}`}</Button>
         </div>
       </form>

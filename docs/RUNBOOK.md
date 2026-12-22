@@ -14,4 +14,4 @@ Pause uploads and the queue, wait for jobs to finish, back up the old truth and 
 
 ## Student help
 
-A student whose CLI says "Cannot reach the Cynaptics server" should open the portal first. If the portal works, check SDK_ENABLED and the tunnel. A lost or shared laptop: revoke the session under SDK sessions on the student's My info, or ask them to run `cynaptics sessions` and `cynaptics logout`. Mentor changes take effect on the student's next refresh. Import a corrected CSV or edit one student under Mentors.
+A student whose CLI says "Cannot reach the Cynaptics server" should open the portal first. If the portal works, check SDK_ENABLED and the tunnel. A lost or shared laptop: revoke the session under CLI sessions on the student's My info, or ask them to run `cynaptics sessions` and `cynaptics logout`. Mentor changes take effect on the student's next refresh. Import a corrected CSV or edit one student under Mentors.

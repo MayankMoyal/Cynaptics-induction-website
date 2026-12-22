@@ -33,6 +33,11 @@ INDUCTION = (
     "╚═╝╚═╝  ╚═══╝╚═════╝  ╚═════╝  ╚═════╝   ╚═╝   ╚═╝ ╚═════╝ ╚═╝  ╚═══╝",
 )
 STAGES = ["QUEUED", "FINGERPRINTING", "INSTALLING", "SMOKE_TEST", "RUNNING", "EVALUATING"]
+# The same words as frontend/console/lib/labels.ts, so a status reads alike on the website and here.
+STATUS = {"QUEUED": "Queued", "FINGERPRINTING": "Checking", "INSTALLING": "Installing", "SMOKE_TEST": "Test run",
+          "RUNNING": "Running on GPU", "EVALUATING": "Scoring", "COMPLETED": "Completed", "COMPLETED_HELD": "Under review",
+          "FAILED_USER_ERROR": "Failed (code)", "FAILED_PLATFORM_ERROR": "Failed (platform)",
+          "CANCELLED": "Cancelled", "INVALIDATED": "Invalidated"}
 PIPELINE = [("Queued", {"QUEUED"}), ("Checking", {"FINGERPRINTING"}), ("Installing", {"INSTALLING", "SMOKE_TEST"}),
             ("Running on GPU", {"RUNNING"}), ("Scoring", {"EVALUATING"})]
 
@@ -184,7 +189,7 @@ class Term:
         return "\n".join(out)
 
     def status(self, status, text=None):
-        text = text or status.replace("_", " ").title()
+        text = text or STATUS.get(status) or status.replace("_", " ").capitalize()
         s = status.upper()
         if s.startswith("COMPLETED"):
             return self.green(text) if s == "COMPLETED" else self.warn(text)
@@ -250,6 +255,13 @@ class Spinner:
         if self.thread:
             self.thread.join()
             self.term.end_live()
+
+
+def until(seconds):
+    """Time left, like the website: hours on the last day, days before that."""
+    hours = max(1, round(seconds / 3600))
+    n, unit = (hours, "hour") if hours < 24 else (round(hours / 24), "day")
+    return f"{n} {unit}{'' if n == 1 else 's'}"
 
 
 def ago(seconds):

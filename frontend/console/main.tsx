@@ -12,7 +12,7 @@ const root=createRoot(document.getElementById('root')!)
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}})
 function deny(){
  client.clear()
- root.render(<div className="p-10">An authorised institute account is required. <a href="./#signin">Return to sign in</a></div>)
+ root.render(<main className="mx-auto max-w-2xl p-6"><div className="panel mt-10 p-5"><h1 className="panel-title">This page is for organisers</h1><p className="mt-2 text-sm text-navy-500">Sign in with an account that has admin access. <a href="./#signin" className="font-medium underline">Go to sign in</a></p></div></main>)
 }
 async function start(){
  const me=await restore()

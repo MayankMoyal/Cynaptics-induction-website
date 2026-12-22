@@ -1,13 +1,13 @@
 import { ArrowLeft, ListOrdered, ClipboardList, ShieldCheck, History, Activity, Bell, Gauge, Inbox, Settings, ShieldAlert, Users, UserCheck } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 import { m } from 'framer-motion'
-import { NavLink, Navigate, Route, Routes, Link, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useMe } from '../auth/AuthProvider'
 import { Logo } from '../components/Logo'
 import { Spinner, cx } from '../components/ui'
 import { ConfirmProvider } from './components/Confirm'
-const Overview = lazy(() => import('./pages/Overview'))
 
+const Overview = lazy(() => import('./pages/Overview'))
 const UsersPage = lazy(() => import('./pages/Users'))
 const MentorsPage = lazy(() => import('./pages/Mentors'))
 const SubmissionsPage = lazy(() => import('./pages/Submissions'))
@@ -21,7 +21,6 @@ const AuditPage = lazy(() => import('./pages/Audit'))
 const SystemPage = lazy(() => import('./pages/System'))
 const AdminsPage = lazy(() => import('./pages/Admins'))
 
-/** Kept short: Queue lives under Submissions; System and Admins live under Settings. */
 const NAV = [
   { to: '/admin', label: 'Overview', icon: Gauge, match: ['/admin'] },
   { to: '/admin/users', label: 'Students', icon: Users, match: ['/admin/users'] },
@@ -37,27 +36,6 @@ const NAV = [
   { to:'/admin/admins',label:'Admin access',icon:ShieldCheck,match:['/admin/admins'] },
 ]
 
-/** Sub-pages shown as tabs at the top of a section. */
-export const SUBNAV: Record<string, { to: string; label: string }[]> = {
-  submissions: [{ to: '/admin/submissions', label: 'Submissions' }, { to: '/admin/queue', label: 'Queue' }],
-  comms: [{ to: '/admin/announcements', label: 'Announcements' }, { to: '/admin/shortlists', label: 'Shortlists' }],
-  settings: [{ to: '/admin/settings', label: 'Competition' }, { to: '/admin/audit', label: 'Audit log' }, { to: '/admin/system', label: 'System' }, { to: '/admin/admins', label: 'Admins' }],
-}
-
-export function SubNav({ group }: { group: keyof typeof SUBNAV }) {
-  const owner=useMe().role==="super_admin"
-  return (
-    <nav aria-label="Section" className="mb-4 flex gap-1 border-b border-line md:hidden">
-      {SUBNAV[group].filter(t=>owner||t.label!=="Admins").map((t) => (
-        <NavLink key={t.to} to={t.to} end
-          className={({ isActive }) => cx('-mb-px border-b-2 px-3 py-2 text-sm font-medium no-underline hover:no-underline', isActive ? 'border-navy-900 text-navy-900' : 'border-transparent text-navy-500 hover:text-navy-900')}>
-          {t.label}
-        </NavLink>
-      ))}
-    </nav>
-  )
-}
-
 export default function AdminApp() {
   const me = useMe()
   const { pathname } = useLocation()
@@ -72,7 +50,7 @@ export default function AdminApp() {
             <NavLink key={to} to={to}
               className={() => cx('relative flex h-9 items-center gap-3 whitespace-nowrap rounded-token px-3 text-sm font-medium no-underline transition-colors hover:no-underline', isOn(match) ? 'text-white' : 'text-navy-300 hover:bg-navy-800/60 hover:text-white')}>
               {isOn(match) && <m.span layoutId="side-ink" className="absolute inset-0 rounded-token bg-navy-800 shadow-[inset_2px_0_0_var(--color-sky-500)]" transition={{ type: 'spring', stiffness: 520, damping: 36 }} />}
-              <Icon className={cx("relative h-4 w-4", isOn(match) ? "text-sky-500" : "")} strokeWidth={1.5} aria-hidden /> <span className="relative">{label}</span>
+              <Icon className={cx("relative h-4 w-4", isOn(match) ? "text-sky-500" : "")} aria-hidden /> <span className="relative">{label}</span>
             </NavLink>
           ))}
         </nav>

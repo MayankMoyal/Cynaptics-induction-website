@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
 
 from . import main
-from .ranking import settings, submission_limits
+from .ranking import leaderboard_state, settings, submission_limits
 
 router = APIRouter()
 board_cache = {}
@@ -35,7 +35,7 @@ async def competition(user=Depends(main.identity)):
     cfg = main.cfg
     return dict(start=int(state.get("start",cfg.competition_start or 0)),end=int(state.get("end",cfg.competition_end or 0)),
         maintenance=state.get("maintenance")=="1",paused=state.get("pause")=="1" or cfg.pause_submissions,
-        frozen=state.get("freeze","0")!="0",revealed=state.get("reveal")=="1",
+        frozen=state.get("freeze","0")!="0",revealed=state.get("reveal")=="1",leaderboard=leaderboard_state(state),
         classes=cfg.classes,metric=cfg.primary_metric,max_unzipped_mb=cfg.max_unzipped_mb,**submission_limits(state,cfg))
 
 
@@ -53,6 +53,7 @@ async def competition_stats(response: Response):
         "limit": limits["quota"],
         "hours": limits["submission_window_hours"],
         "max_zip_mb": limits["max_zip_mb"],
+        "leaderboard": leaderboard_state(state),
         # Lets the CLI find the portal (approval page, starter kit) from the API address alone.
         "portal": main.cfg.portal,
     }
@@ -84,6 +85,10 @@ async def leaderboard(request: Request,user=Depends(main.identity)):
             board_cache.clear()
             board_cache[version] = main.dumps(ranked)
         data = board_cache[version]
+        # Admins always see rankings. Students see them only while the leaderboard is open.
+        if user["role"] == "student" and not leaderboard_state(await settings(c))["open"]:
+            # A scheduled opening changes no score, so the closed reply needs its own ETag.
+            data, version = b"[]", f"{version}-closed"
     if request.url.path.endswith("/me"):
         return next((r for r in json.loads(data) if r["display_name"]==user["display_name"]),None)
     return cached(request,data,version)

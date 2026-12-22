@@ -1,6 +1,10 @@
-import React,{useEffect,useState} from 'react'
+import React,{lazy,Suspense,useEffect,useState} from 'react'
 import {base,local} from './account'
 import {api} from './console/api'
+import {fmtDateTime} from './console/lib/format'
+import {statusLabel,statusTone} from './console/lib/labels'
+import {Prompt} from './Hero'
+const MarkdownImpl=lazy(()=>import('./console/components/MarkdownImpl'))
 
 export function useCompetitionStats(){
  const [stats,setStats]=useState(null)
@@ -59,7 +63,7 @@ export function useCompetition(account,page,revision){
      if(ctrl.signal.aborted)return
      if(job&&job.id===active.id){
       delay=5000
-      set(prev=>({...prev,job,history:prev.history.map(h=>h.id===job.id?{...h,status:job.status==='QUEUED'?'Queued':job.status.replaceAll('_',' ')}:h)}))
+      set(prev=>({...prev,job,history:prev.history.map(h=>h.id===job.id?{...h,status:job.status}:h)}))
       return
      }
     }
@@ -74,8 +78,8 @@ export function useCompetition(account,page,revision){
     active=job
     if(job)delay=5000
     const entries=history.map(h=>({
-     id:h.id,name:'Submission #'+h.id,start:h.created_at*1000,date:new Date(h.created_at*1000).toLocaleString(),
-     status:h.status==='COMPLETED'?'Completed':h.status==='QUEUED'?'Queued':h.status.startsWith('FAILED')?'Failed':h.status.replaceAll('_',' '),
+     id:h.id,name:'Submission #'+h.id,start:h.created_at*1000,date:fmtDateTime(h.created_at),
+     status:h.status,
      score:h.public_score==null?null:h.public_score*100,f1:h.public_f1==null?null:(h.public_f1*100).toFixed(2),
      error:h.error_code,held:h.held
     }))
@@ -106,28 +110,43 @@ export function Registration({account,done}){
   catch(e){setError(e.message)}finally{setBusy(false)}
  }
  return <form className="wrap page card registration" onSubmit={submit}>
-  <h2>Complete your profile</h2><p>{account.email}</p>
+  <h2>Complete your profile</h2><p className="muted">{account.email} · Your leaderboard name is what other students see.</p>
   {['full_name','display_name','roll_number'].map((field,i)=><label key={field}>
    {['Full name','Leaderboard name','Roll number'][i]}
    <input name={field} required defaultValue={account[field]||''} minLength={i===2?3:2} maxLength={[100,40,32][i]}/>
   </label>)}
-  {error&&<p role="alert">{error}</p>}<button className="btn" disabled={busy}>Save profile</button>
+  {error&&<p className="alert" role="alert">{error}</p>}<button className="btn" disabled={busy}>Save profile</button>
  </form>
 }
 
-export function Updates({db,reload}){
+/** Announcements and shortlist messages are Markdown, as the admin console promises. Raw HTML is never rendered. */
+function Markdown({children}){
+ return children?<Suspense fallback={<p>{children}</p>}><MarkdownImpl className="md">{children}</MarkdownImpl></Suspense>:null
+}
+
+/** Announcements on Home; announcements, notifications and results on My info. */
+export function Updates({db,reload,home}){
  const [error,set]=useState('')
  async function read(path){
   try{await api.post(path);reload()}catch(e){set(e.message)}
  }
- return <section className="wrap updates">
-  {['announcements','notifications'].map(kind=>db[kind]?.map(item=><article className="card" key={kind+item.id}>
-   <h3>{item.title}</h3><p>{item.body_md||item.body}</p>
-   {!item.read_at&&<button className="link" onClick={()=>read('/'+kind+'/'+item.id+'/read')}>Mark as read</button>}
-  </article>))}
-  {db.results?.map(r=><article className="card" key={r.id}><h3>{r.name}</h3><p>{r.selected?'You are shortlisted.':'Published results'}</p><p>{r.message_md}</p><p>{r.names.join(', ')}</p></article>)}
-  {error&&<p role="alert">{error}</p>}
- </section>
+ const H=home?'h2':'h3'
+ const section=(kind,title,items,body)=>!!items?.length&&<section className="updates" key={kind}>
+  <Prompt>cynaptics {kind}</Prompt><H>{title}</H>{items.map(body)}</section>
+ const message=kind=>item=><article className="card" key={item.id}>
+  <div className="card-head"><h4>{item.title}</h4>{item.level&&item.level!=='info'&&<span className={'tag '+(statusTone(item.level)==='coral'?'err':'warn')}>{statusLabel(item.level)}</span>}</div>
+  <Markdown>{item.body_md||item.body}</Markdown>
+  {!item.read_at&&<button className="link" onClick={()=>read('/'+kind+'/'+item.id+'/read')}>Mark as read</button>}
+ </article>
+ const content=<>
+  {section('announcements','Announcements',db.announcements,message('announcements'))}
+  {!home&&section('notifications','Notifications',db.notifications,message('notifications'))}
+  {!home&&section('results','Results',db.results,r=><article className="card" key={r.id}>
+   <div className="card-head"><h4>{r.name}</h4>{r.selected&&<span className="tag ok">You are shortlisted</span>}</div>
+   <Markdown>{r.message_md}</Markdown><p>{r.names.join(', ')}</p></article>)}
+  {error&&<p className="alert" role="alert">{error}</p>}
+ </>
+ return !home?content:db.announcements?.length?<div className="band"><div className="wrap">{content}</div></div>:null
 }
 
 export function Report({id}){

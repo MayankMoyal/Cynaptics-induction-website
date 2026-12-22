@@ -121,12 +121,30 @@ if(!admin){
     find('Confirm change').click()
     await wait(()=>!find('Confirm change')&&change.closest('tr').cells[1].textContent==='350','saved ZIP setting')
     console.log('Owner single-confirm ZIP setting passed')
+    const schedule=document.querySelector('[data-testid="set-leaderboard_opens"]')
+    schedule.click()
+    await wait(()=>find('Confirm change'),'leaderboard dialog')
+    const days=document.querySelector('[data-testid="confirm-dialog"] [name=value]')
+    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(days,'3')
+    days.dispatchEvent(new Event('input',{bubbles:true}))
+    await sleep(50)
+    find('Confirm change').click()
+    await wait(()=>!find('Confirm change')&&schedule.closest('tr').cells[1].textContent.includes('(in 3 days)'),'scheduled leaderboard')
+    const shown=document.querySelector('[data-testid="set-leaderboard"]').closest('tr').cells[1]
+    await wait(()=>shown.textContent==='Off','leaderboard off')
+    document.querySelector('[data-testid="set-leaderboard"]').click()
+    await wait(()=>find('Confirm change'),'leaderboard switch dialog')
+    // The on/off choice defaults to on.
+    find('Confirm change').click()
+    await wait(()=>!find('Confirm change')&&shown.textContent==='On'&&schedule.closest('tr').cells[1].textContent==='Not scheduled','leaderboard back on')
+    console.log('Owner leaderboard schedule passed')
    }
   }
   if(/super[ _]admin/i.test(text())||(role==='admin'&&/owner|admin access/i.test(text())))throw Error('Unexpected role label on '+path)
   if(!document.body.textContent.trim()||text().includes('Something went wrong'))throw Error('Invalid page '+path)
  }
- await wait(()=>text().includes(role==='owner'?'Admin management':'In queue'),'admin access')
+ await wait(()=>text().includes(role==='owner'?'Primary owner':'In queue'),'admin access')
+ if(role==='owner'&&!document.querySelector('[data-testid="access-role"]'))throw Error('Primary owner cannot grant Owner')
  if(role==='admin'&&location.hash!=='#/admin')throw Error('Admin route protection failed')
  if(!!find('Add')!==(role==='owner'))throw Error('Admin role controls '+text().slice(-350))
 }

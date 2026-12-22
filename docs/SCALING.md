@@ -6,6 +6,6 @@ Reserve WEB_CPUSET and WEB_MEM_LIMIT independently from STUDENT_CORES and STUDEN
 
 Queue capacity per day is roughly 86400 times the device count divided by mean seconds per job. Compare that with expected active users times the accepted submission limit. Queue capacity limits trigger a 503 with Retry-After. Leases, retries, cancellation checks and a periodic container reaper protect against interrupted runs. Use scheduled maintenance during database repairs.
 
-Browser polling is five seconds while active, 30 seconds when idle and disabled when hidden. Responses use ETags, gzip and cached standings. Vite generates content-hashed static assets. A static JSON fallback can be served from a dedicated public repository.
+Browser polling is five seconds while active, 30 seconds when idle and disabled when hidden. Responses use ETags, gzip and cached standings. Vite generates content-hashed static assets.
 
 This release targets one host. Additional GPUs can be listed in GPU_DEVICES. A future remote executor would need artifact transfer and a separate lease protocol. Multi-host database operation requires redesigning the direct disk handoff and replacing SQLite writer serialization with a server database transaction model.

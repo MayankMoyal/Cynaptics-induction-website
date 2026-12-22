@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import sqlite3
+import time
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError
 
@@ -10,7 +11,12 @@ def snapshot(db):
     with sqlite3.connect("file:"+db+"?mode=ro",uri=True) as c:
         c.row_factory=sqlite3.Row
         c.execute("BEGIN")
-        private=c.execute("SELECT 1 FROM settings WHERE key='reveal' AND value='1'").fetchone()
+        state=dict(c.execute("SELECT key,value FROM settings").fetchall())
+        opens=int(state.get("leaderboard_opens","0") or 0)
+        if state.get("leaderboard","1")=="0" and not 0<opens<=time.time():
+            # Same rule as the API: nothing is published while owners keep the leaderboard closed.
+            return []
+        private=state.get("reveal")=="1"
         score="private_score" if private else "public_score"
         return [dict(r,rank=i) for i,r in enumerate(c.execute(f"""SELECT u.display_name,l.{score} score,
             l.tiebreak macro_f1,s.created_at FROM leaderboard l JOIN users u ON l.user_id=u.uid

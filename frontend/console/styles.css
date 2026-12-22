@@ -37,19 +37,18 @@
 
 @layer components {
   .pixel { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.02em; line-height: 0.95; text-transform: uppercase; }
-  .lit { color: var(--color-white); text-shadow: 0.04em 0.04em 0 var(--color-navy-800), 0.08em 0.08em 0 var(--color-navy-900); }
   /* Outfit Caps, the system's tag style. Only for tags and chips. */
   .caps { font-family: var(--font-sans); font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; font-size: 11px; line-height: 1; }
   .label { font-family: var(--font-sans); font-weight: 500; font-size: 13px; line-height: 1.3; }
-  .tagline { font-family: var(--font-sans); font-weight: 500; }
   .prompt { font-family: var(--font-mono); font-size: 13px; color: var(--color-navy-500); }
   .prompt b { color: var(--color-sky-700); font-weight: 500; }
   .panel { @apply rounded-lg border border-line bg-white; }
   .panel-title { @apply text-base font-medium text-navy-900; }
-  .card { @apply rounded-lg border border-line bg-white; }
-  .card-solid { @apply rounded-lg bg-navy-900 text-white; }
   .field { @apply w-full rounded-token border border-line bg-white px-3 py-2 text-[15px] text-navy-900 placeholder:text-navy-300 outline-none transition-colors focus:border-sky-700; min-height: 40px; }
   .field:focus { box-shadow: 0 0 0 3px var(--color-sky-100); }
+  /* Small button for table rows, lists and settings. */
+  .btn-sm { @apply inline-flex h-8 items-center gap-1 rounded-token border border-line bg-white px-3 font-sans text-xs font-medium text-navy-900 transition-colors hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-sm.danger { @apply border-coral/60 hover:bg-coral/10; }
   .btn-quiet { @apply inline-flex h-9 items-center gap-2 rounded-token border border-line bg-white px-3 text-sm font-medium text-ink transition-colors hover:bg-paper; }
 }
 
@@ -71,6 +70,8 @@
   .admin aside nav a { font-size: 12px; white-space: normal; overflow-wrap: anywhere; gap: 6px; padding: 8px 6px; min-height: 36px; }
   .admin main .max-w-2xl { max-width: 100%; }
 }
+/* One icon weight, the same as the student portal. */
+svg.lucide { stroke-width: 1.5; }
 input[type=checkbox], input[type=radio] { accent-color: var(--color-navy-900); }
 
 /* Motion: same pop as the student portal, smaller because the console is a work tool */

@@ -29,6 +29,20 @@ def when(ts):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else "-"
 
 
+def status_text(status):
+    return ui.STATUS.get(status) or status.replace("_", " ").capitalize()
+
+
+def board_closed(competition):
+    """Text for a leaderboard the owners have disabled, or None while it is open."""
+    lb = (competition or {}).get("leaderboard") or {}
+    if lb.get("open", True):
+        return None
+    if lb.get("opens_at"):
+        return f"opens in {ui.until(lb['opens_at'] - time.time())}, on {when(lb['opens_at'])}"
+    return "opens when the organisers enable it"
+
+
 def pct(value):
     return "-" if value is None else f"{100 * value:.2f}%"
 
@@ -63,7 +77,9 @@ def block(t, title, rows, tone=None):
 def show_me(v, t=PLAIN, competition=None):
     q = v["quota"]
     mentor = v.get("mentor")
+    closed = board_closed(competition)
     rows = [
+        ("Rank", "Leaderboard disabled", closed) if closed else
         ("Rank", f"#{v['rank']}" if v["rank"] else "Not ranked yet", "on the public leaderboard" if v["rank"] else ""),
         ("Best score", pct(v["best_public_score"]), ""),
         ("Submissions", v["submissions"], ""),
@@ -96,7 +112,7 @@ def show_history(rows, t=PLAIN):
         return "No submissions yet. Package your solution and run: cynaptics submit ./submission"
     return t.table(rows, [
         ("ID", lambda r: f"#{r['id']}", None),
-        ("Status", lambda r: r["status"].replace("_", " ").title(), lambda r, s: t.status(r["status"], s)),
+        ("Status", lambda r: status_text(r["status"]), lambda r, s: t.status(r["status"], s)),
         ("Score", lambda r: pct(r["public_score"]), lambda r, s: t.cyan(s, True) if r["public_score"] is not None else t.muted(s)),
         ("Macro F1", lambda r: pct(r["public_f1"]), None),
         ("Submitted", lambda r: when(r["created_at"]), lambda r, s: t.muted(s)),
@@ -104,7 +120,10 @@ def show_history(rows, t=PLAIN):
     ])
 
 
-def show_board(rows, t=PLAIN, me=None):
+def show_board(rows, t=PLAIN, me=None, competition=None):
+    closed = board_closed(competition)
+    if closed:
+        return f"The leaderboard is disabled. It {closed}."
     if not rows:
         return "The leaderboard is empty so far."
     medal = {1: "1st", 2: "2nd", 3: "3rd"}
@@ -122,7 +141,7 @@ def show_board(rows, t=PLAIN, me=None):
 def show_status(r, t=PLAIN):
     if "id" not in r:
         return r.get("status", "")
-    rows = [("Status", t.status(r["status"]) if t.color else r["status"].replace("_", " ").title(), "")]
+    rows = [("Status", t.status(r["status"]) if t.color else status_text(r["status"]), "")]
     if "ahead" in r:
         rows.append(("Queue", f"{r['ahead']} ahead", f"about {max(1, r['eta_s'] // 60)} min"))
     if r.get("public_score") is not None:
@@ -144,11 +163,11 @@ def show_report(r, t=PLAIN):
     lines = [t.white("  Public split", True), *metrics(r.get("report"))]
     if r.get("private"):
         lines += ["", t.white("  Private split", True), *metrics(r["private"])]
-    return t.panel(f"Submission #{r['id']} - {r['status'].replace('_', ' ').title()}", lines)
+    return t.panel(f"Submission #{r['id']} - {status_text(r['status'])}", lines)
 
 
 def show_logs(r, t=PLAIN):
-    rows = [("Stage", r["stage"].replace("_", " ").title(), ""), ("Error", r.get("code"), "")]
+    rows = [("Stage", status_text(r["stage"]), ""), ("Error", r.get("code"), "")]
     timings = r.get("timings")
     try:
         timings = json.loads(timings) if isinstance(timings, str) else timings
@@ -170,6 +189,7 @@ def show_info(c, t=PLAIN):
     return block(t, "Competition", [
         ("Submissions", state, f"closes in {ui.ago(c['end'] - now)}" if state == "open" and c["end"] else ""),
         ("Opens", when(c["start"])), ("Closes", when(c["end"])),
+        ("Leaderboard", "disabled", board_closed(c)) if board_closed(c) else
         ("Leaderboard", "final (private split)" if c["revealed"] else "frozen" if c["frozen"] else "live (public split)"),
         ("Metric", c["metric"], "macro F1 breaks ties"), ("Classes", ", ".join(c["classes"])),
         ("Limits", f"{c['quota']} per {c['submission_window_hours']} h", f"ZIP up to {c['max_zip_mb']} MB")])
@@ -385,7 +405,7 @@ def run(args, client, t):
         return client.logout(), (t.green(t.sym("✓ ", "")) + "Logged out on this computer.") if t.fancy else "Logged out on this computer."
     if c in ("whoami", "me"):
         v = client.me()
-        comp = client.competition() if t.fancy else None
+        comp = None if args.json else client.competition()
         return v, show_me(v, t, comp)
     if c == "profile":
         edits = dict(full_name=args.full_name, display_name=args.display_name, roll_number=args.roll_number)
@@ -437,13 +457,14 @@ def run(args, client, t):
         return v, show_logs(v, t)
     if c == "leaderboard":
         v = client.leaderboard(args.top)
+        comp = None if args.json else client.competition()
         me = None
         if t.fancy:
             try:
                 me = client.profile().get("display_name")
             except Error:
                 pass
-        return v, show_board(v, t, me)
+        return v, show_board(v, t, me, comp)
     if c in ("announcements", "notifications"):
         v = getattr(client, c)()
         if args.read:
@@ -487,7 +508,9 @@ def home(client, t):
         t.write(welcome(dict(display_name=me["name"], email=me["email"]), t))
         t.write()
         q = me["quota"]
+        closed = board_closed(comp)
         for line in t.rows([
+            ("rank", "leaderboard disabled", closed) if closed else
             ("rank", f"#{me['rank']}" if me["rank"] else "not ranked yet", f"best {pct(me['best_public_score'])}" if me["rank"] else ""),
             ("quota", f"{q['remaining']} of {q['limit']} left", f"rolling {q['hours']} h"),
             ("mentor", me["mentor"]["name"] if me.get("mentor") else "not assigned yet",

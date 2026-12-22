@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { api, ApiError } from '../../api'
-import { Button, ErrorPanel, Field, Markdown } from '../../components/ui'
+import { Button, ErrorPanel, Field, Markdown, Prompt, Terminal } from '../../components/ui'
 import { toast } from '../../components/toast'
 import { fromLocalInput, toLocalInput } from '../../lib/format'
-import { AdminTitle, SubNav } from '../AdminApp'
+import { AdminTitle } from '../AdminApp'
 import { useConfirm } from '../components/Confirm'
 import { ActionMenu, DataTable } from '../components/DataTable'
 import { useAdminData, useInvalidateAdmin, type Row } from '../lib'
@@ -45,7 +45,7 @@ export default function Announcements() {
     const p = fromLocalInput(x.publish_at), ex = fromLocalInput(x.expire_at)
     if (p && ex && ex <= p) e.expire_at = 'Expiry must be after the publish time.'
     if (x.status === 'scheduled' && !p) e.publish_at = 'Scheduled announcements need a publish time.'
-    if (x.audience === 'users' && x.audience_user_ids.length === 0) e.audience_user_ids = 'Pick at least one user.'
+    if (x.audience === 'users' && x.audience_user_ids.length === 0) e.audience_user_ids = 'Pick at least one student.'
     return e
   }
 
@@ -71,17 +71,16 @@ export default function Announcements() {
 
   return (
     <div className="space-y-6">
-      <SubNav group="comms" />
-      <AdminTitle title="Announcements" />
+      <AdminTitle title="Announcements" sub="Shown to students on Home, My info and in the CLI. Select a row to edit it." />
       <div className="grid gap-4 xl:grid-cols-2">
         <form className="space-y-3 panel p-5" onSubmit={(e) => { e.preventDefault(); save(d) }}>
-          <div className="panel-title">{d.id ? `Editing #${d.id}` : 'New announcement'}</div>
+          <h2 className="panel-title">{d.id ? `Editing #${d.id}` : 'New announcement'}</h2>
           <Field label={`Title (${d.title.length}/160)`} error={fe.title}>{(id) => <input id={id} className="field" value={d.title} maxLength={160} onChange={(e) => set('title', e.target.value)} />}</Field>
           <Field label={`Body (Markdown, ${d.body_md.length}/16000)`} error={fe.body_md}>{(id) => <textarea id={id} className="field min-h-48 font-mono text-sm" value={d.body_md} onChange={(e) => set('body_md', e.target.value)} />}</Field>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Level">{(id) => <select id={id} className="field" value={d.level} onChange={(e) => set('level', e.target.value as Draft['level'])}><option>info</option><option>warning</option><option>critical</option></select>}</Field>
-            <Field label="Audience">{(id) => <select id={id} className="field" value={d.audience} onChange={(e) => set('audience', e.target.value as Draft['audience'])}><option>all</option><option>users</option><option>shortlisted</option></select>}</Field>
-            <Field label="Status">{(id) => <select id={id} className="field" value={d.status} onChange={(e) => set('status', e.target.value as Draft['status'])}><option>draft</option><option>scheduled</option><option>published</option><option>archived</option></select>}</Field>
+            <Field label="Level">{(id) => <select id={id} className="field" value={d.level} onChange={(e) => set('level', e.target.value as Draft['level'])}><option value="info">Info</option><option value="warning">Warning</option><option value="critical">Critical</option></select>}</Field>
+            <Field label="Audience">{(id) => <select id={id} className="field" value={d.audience} onChange={(e) => set('audience', e.target.value as Draft['audience'])}><option value="all">All students</option><option value="users">Chosen students</option><option value="shortlisted">Shortlisted students</option></select>}</Field>
+            <Field label="Status">{(id) => <select id={id} className="field" value={d.status} onChange={(e) => set('status', e.target.value as Draft['status'])}><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="published">Published</option><option value="archived">Archived</option></select>}</Field>
           </div>
           {d.audience === 'users' && <UserPicker value={d.audience_user_ids} onChange={(v) => set('audience_user_ids', v)} error={fe.audience_user_ids} />}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -90,13 +89,13 @@ export default function Announcements() {
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.pinned} onChange={(e) => set('pinned', e.target.checked)} /> Pinned</label>
           {err != null && <ErrorPanel error={err} />}
-          <div className="flex gap-2"><Button type="submit" loading={busy}>Save</Button>{d.id && <button type="button" className="text-sm" onClick={() => setD(EMPTY)}>New instead</button>}</div>
+          <div className="flex gap-2"><Button type="submit" loading={busy}>Save</Button>{d.id && <Button variant="outline" type="button" onClick={() => setD(EMPTY)}>New instead</Button>}</div>
         </form>
-        <div className="self-start overflow-hidden rounded-lg border border-navy-700 bg-navy-900 text-white"><div className="flex h-9 items-center gap-2 border-b border-navy-700 bg-navy-800 px-4"><span className="h-2.5 w-2.5 rounded-full bg-coral" /><span className="h-2.5 w-2.5 rounded-full bg-amber" /><span className="h-2.5 w-2.5 rounded-full bg-lime" /><span className="ml-2 font-mono text-xs text-navy-300">student preview</span></div><div className="p-6">
-          <p className="mb-3 font-mono text-xs text-navy-300"><span className="text-sky-500">❯</span> cynaptics news --latest</p>
-          <div className="text-xl font-medium text-white">{d.title || 'Title'}</div>
+        <Terminal title="student preview" className="self-start">
+          <Prompt>cynaptics announcements</Prompt>
+          <div className="mt-3 text-xl font-medium">{d.title || 'Title'}</div>
           <Markdown className="mt-3 !text-navy-300">{d.body_md || 'Body preview'}</Markdown>
-        </div></div>
+        </Terminal>
       </div>
       <DataTable section="announcements" defaultColumns={['id', 'title', 'level', 'audience', 'status', 'pinned', 'publish_at', 'expire_at']} onRowClick={(r) => setD(fromRow(r))}
         actions={(r) => <ActionMenu items={[
@@ -114,13 +113,13 @@ function UserPicker({ value, onChange, error }: { value: string[]; onChange: (v:
   const users = useAdminData('users', q, 0, q.length >= 2)
   return (
     <div className="space-y-2">
-      <Field label="Audience users" error={error}>{(id) => <input id={id} className="field" placeholder="Search users (2+ characters)" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
+      <Field label="Students" error={error}>{(id) => <input id={id} className="field" placeholder="Search students (2 or more characters)" value={q} onChange={(e) => setQ(e.target.value)} />}</Field>
       {q.length >= 2 && (
         <ul className="max-h-40 overflow-y-auto rounded-token border border-line">
           {(users.data?.rows ?? []).slice(0, 30).map((u) => {
             const uid = String(u.uid)
             const on = value.includes(uid)
-            return <li key={uid}><label className="flex items-center gap-2 px-2 py-1 text-xs hover:bg-paper"><input type="checkbox" checked={on} onChange={() => onChange(on ? value.filter((x) => x !== uid) : [...value, uid])} /> {String(u.display_name ?? '')} <span className="font-mono text-muted">{String(u.email ?? uid)}</span></label></li>
+            return <li key={uid}><label className="flex items-center gap-2 px-2 py-1 text-xs hover:bg-paper"><input type="checkbox" checked={on} onChange={() => onChange(on ? value.filter((x) => x !== uid) : [...value, uid])} /> {String(u.display_name ?? '')} <span className="font-mono text-navy-500">{String(u.email ?? uid)}</span></label></li>
           })}
         </ul>
       )}

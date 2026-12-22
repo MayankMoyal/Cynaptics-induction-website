@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 
 from . import main
-from .ranking import rebuild,settings,submission_limits
+from .ranking import leaderboard_state,rebuild,settings,submission_limits
 from .student import rows
 
 router = APIRouter(prefix="/admin")
@@ -60,8 +60,8 @@ async def audit(c,user,request,action,kind,target,reason,before,after):
 @router.get("/overview")
 async def overview(user=Depends(main.identity)):
     async with main.db.connect() as c:
-        info = (await rows(c,"""SELECT (SELECT count(*) FROM users) users,
-            (SELECT count(*) FROM users WHERE last_seen_at>=datetime('now','-1 day')) active,
+        info = (await rows(c,"""SELECT (SELECT count(*) FROM users WHERE role='student') users,
+            (SELECT count(*) FROM users WHERE role='student' AND last_seen_at>=datetime('now','-1 day')) active,
             count(*) submissions,count(*) FILTER(WHERE created_at>=unixepoch()-86400) today,
             count(*) FILTER(WHERE status='QUEUED') queued,
             count(*) FILTER(WHERE status='FAILED_USER_ERROR') user_errors,
@@ -95,25 +95,30 @@ async def data(section:str,q:str="",export:bool=False,offset:int=0,user=Depends(
         if section=="submissions":
             fields+=", (SELECT public_score FROM evaluations WHERE submission_id=submissions.id) AS public_score"
             cols.append("public_score")
+        if "user_id" in cols:
+            # Organisers recognise names, not Firebase user IDs.
+            fields+=f", (SELECT coalesce(display_name,email) FROM users WHERE uid={table}.user_id) AS student"
+            cols.append("student")
         restricted = user["role"]!="super_admin"
         visibility = "1"
         if restricted and section=="users":
-            visibility="email!=:owner"
+            visibility="email!=:owner AND role!='owner'"
         if restricted and section=="audit":
             visibility="target_type!='admin'"
         result = await rows(c,f"SELECT {fields} FROM {table} WHERE {visibility} AND (:q='' OR {where}) ORDER BY {order} LIMIT :count OFFSET :offset",
                             q=q,count=-1 if export else 200,offset=offset,owner=main.cfg.owner)
-        if restricted and main.cfg.owner:
-            # Keep original attribution in storage and in privileged views.
+        hidden = await main.owners(c) if restricted else set()
+        if hidden:
+            # Admins never see who the owners are. Storage and owner views keep the real attribution.
             for row in result:
                 for key in ("actor_email","actor","author","created_by","assigned_to","resolved_by","before_json","after_json"):
                     if isinstance(row.get(key),str):
-                        row[key]=row[key].replace(main.cfg.owner,"Admin")
+                        for email in hidden:
+                            row[key]=row[key].replace(email,"Admin")
         if section=="users":
-            admins=set(await c.scalars(text("SELECT email FROM admins")))
-            cols.append("role")
             for row in result:
-                row["role"]="super_admin" if row["email"]==main.cfg.owner else "admin" if row["email"] in admins else "student"
+                if row["role"]=="owner":
+                    row["role"]="super_admin"
     if not export:
         return result
     return download(result,cols,section)
@@ -166,7 +171,7 @@ async def decide(section:str,target:str,action:str,body:Decision,request:Request
         async def execute(sql,**extra):
             return await c.execute(text(sql),{**params,**extra})
         if section=="users":
-            require(before[0]["email"]!=main.cfg.owner,"Protected account")
+            require(before[0]["email"]!=main.cfg.owner and before[0]["role"]!="owner","Protected account")
             if action in ("ban","disqualify","reinstate"):
                 status = {"ban":"banned","disqualify":"disqualified","reinstate":"active"}[action]
                 await execute("UPDATE users SET status=:status,ban_reason=:reason WHERE uid=:id",status=status)
@@ -229,9 +234,25 @@ async def decide(section:str,target:str,action:str,body:Decision,request:Request
                 require(action=="note")
         elif section=="settings":
             require(action=="set")
-            if target in ("quota","submission_window_hours","max_zip_mb"):
+            if target in ("quota","submission_window_hours","max_zip_mb","leaderboard","leaderboard_opens"):
                 if user["role"] != "super_admin":
-                    raise HTTPException(403,"Only the competition owner can change submission limits")
+                    raise HTTPException(403,"Only an owner can change this setting")
+            if target=="leaderboard":
+                require(body.value in ("0","1"))
+                # Turning it on cancels any schedule. Turning it off drops a schedule that already passed.
+                await execute("""DELETE FROM settings WHERE key='leaderboard_opens'
+                    AND (:value='1' OR CAST(value AS INTEGER)<=unixepoch())""")
+            elif target=="leaderboard_opens":
+                # Entered as days from now. A positive value hides the leaderboard until then; 0 cancels the schedule.
+                require(body.value.isascii() and body.value.isdecimal() and int(body.value)<=365,"Enter 0 to 365 days")
+                days=int(body.value)
+                if not days and leaderboard_state(await settings(c))["open"]:
+                    # Clearing a schedule that already opened must not hide the leaderboard again.
+                    await execute("INSERT INTO settings VALUES('leaderboard','1') ON CONFLICT(key) DO UPDATE SET value='1'")
+                params["value"]=str(int(time.time())+days*86400) if days else "0"
+                if days:
+                    await execute("INSERT INTO settings VALUES('leaderboard','0') ON CONFLICT(key) DO UPDATE SET value='0'")
+            elif target in ("quota","submission_window_hours","max_zip_mb"):
                 low = 0 if target=="quota" else 1
                 high = main.cfg.max_unzipped_mb if target=="max_zip_mb" else 2**31-1
                 require(body.value.isascii() and body.value.isdecimal() and low<=int(body.value)<=high,

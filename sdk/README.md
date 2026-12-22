@@ -37,10 +37,10 @@ cynaptics leaderboard
 | Submission history | `cynaptics history` |
 | View report | `cynaptics report <id>` |
 | Why a submission failed | `cynaptics logs <id>` |
-| Leaderboard | `cynaptics leaderboard [--top N]` |
+| Leaderboard | `cynaptics leaderboard [--top N]` (while organisers keep it disabled, shows when it opens) |
 | Announcements and notifications | `cynaptics announcements`, `cynaptics notifications` (`--read` marks them read) |
 | Results and shortlists | `cynaptics results` |
-| SDK sessions (revoke a device) | `cynaptics sessions [--revoke ID]` |
+| CLI sessions (revoke a device) | `cynaptics sessions [--revoke ID]` |
 
 Run `cynaptics` on its own for the home screen: the Cynaptics banner, your rank, quota, mentor and deadline, and what you can do next with the exact command beside each action. Commands draw panels, coloured tables, an upload bar and a live pipeline (Queued, Checking, Installing, Running on GPU, Scoring). Colour switches off for pipes, files and `NO_COLOR`. Add `--json` to any command for scripts, for example `cynaptics --json history`. `cynaptics --help` and `cynaptics <command> --help` describe every option.
 
@@ -59,7 +59,7 @@ print(cyn.status(receipt["id"], watch=True))
 print(cyn.me(), cyn.leaderboard(top=10), cyn.report(receipt["id"]))
 ```
 
-In Colab, `!pip install <the link>` then `cyn.login()` prints a link and code to approve on any device. For automatic login after a runtime reset, open My info, SDK sessions, Create and copy Colab secret, and add it to Colab Secrets as CYNAPTICS_SESSION for trusted notebooks only. Revoke it from My info or `cynaptics sessions --revoke`.
+In Colab, `!pip install <the link>` then `cyn.login()` prints a link and code to approve on any device. For automatic login after a runtime reset, open My info, CLI sessions, Create and copy Colab secret, and add it to Colab Secrets as CYNAPTICS_SESSION for trusted notebooks only. Revoke it from My info or `cynaptics sessions --revoke`.
 
 ## Local demo for organisers
 

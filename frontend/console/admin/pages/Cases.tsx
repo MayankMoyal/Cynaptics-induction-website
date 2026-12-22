@@ -1,4 +1,5 @@
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { statusLabel } from '../../lib/labels'
 import { AdminTitle } from '../AdminApp'
 import { DataTable } from '../components/DataTable'
 import { SEVERITY_ORDER, type Row } from '../lib'
@@ -15,13 +16,13 @@ export default function Cases() {
   const sel = (label: string, value: string, opts: string[], k: string) => (
     <label className="flex items-center gap-2 text-sm text-navy-500">{label}
       <select className="field h-9 w-auto py-1 text-sm" value={value} onChange={(e) => set(k, e.target.value)}>
-        <option value="">All</option>{opts.map((o) => <option key={o}>{o}</option>)}
+        <option value="">All</option>{opts.map((o) => <option key={o} value={o}>{statusLabel(o)}</option>)}
       </select>
     </label>
   )
   return (
     <div>
-      <AdminTitle title="Integrity centre" sub="Cases sorted HIGH → MEDIUM → LOW." />
+      <AdminTitle title="Integrity" sub="Possible copying, most serious first. Open a case to compare the submissions." />
       <DataTable section="cases"
         defaultColumns={['id', 'severity', 'status', 'kind', 'members', 'assignee', 'created_at', 'updated_at']}
         toolbar={<>{sel('Severity', sev, SEVERITIES, 'severity')}{sel('Status', st, STATUSES, 'status')}</>}

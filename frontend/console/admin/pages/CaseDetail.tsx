@@ -3,13 +3,13 @@ import { ArrowLeft, Eye, ShieldCheck } from 'lucide-react'
 import { lazy, Suspense, useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api'
-import { Button, ErrorPanel, Spinner } from '../../components/ui'
+import { statusLabel } from '../../lib/labels'
+import { Button, ErrorPanel, Sev, Spinner, StatusBadge, Tag } from '../../components/ui'
 import { CASE_SUBMISSION_ACTIONS, CASE_USER_ACTIONS } from '../actions'
 import { AdminTitle } from '../AdminApp'
 import { useConfirm } from '../components/Confirm'
 import { ActionMenu } from '../components/DataTable'
 import { cell, useAdminData, type Row } from '../lib'
-import { Sev } from './Overview'
 import { SubmissionActions } from './Submissions'
 import { UserActions } from './Users'
 
@@ -35,8 +35,8 @@ export default function CaseDetail() {
   return (
     <div className="space-y-4">
       <Link to="/admin/cases" className="inline-flex items-center gap-1 text-sm font-medium text-navy-500"><ArrowLeft className="h-4 w-4" aria-hidden /> Cases</Link>
-      <AdminTitle title={`Case ${id}`} sub={c ? <span className="inline-flex items-center gap-2"><Sev s={String(c.severity)} /> {cell(c.status)} · assigned {cell(c.assignee)}</span> : undefined}>
-        <ActionMenu items={[
+      <AdminTitle title={`Case ${id}`} sub={c ? <span className="inline-flex items-center gap-2"><Sev s={String(c.severity)} /> <StatusBadge status={String(c.status)} /> {c.assignee ? `Assigned to ${c.assignee}` : 'Not assigned'}</span> : undefined}>
+        <ActionMenu inline items={[
           caseAct('assign', 'Assign', { kind: 'text', label: 'Admin email', pattern: /^[^@\s]+@[^@\s]+$/, patternMessage: 'Enter an email.' }),
           caseAct('note', 'Note', { kind: 'textarea', label: 'Note' }),
           caseAct('dismiss', 'Dismiss'),
@@ -47,25 +47,25 @@ export default function CaseDetail() {
 
       {c && (
         <section className="panel p-5">
-          <h2 className="mb-3 panel-title">Reason codes</h2>
+          <h2 className="mb-3 panel-title">Why it was flagged</h2>
           <ReasonCodes c={c} />
         </section>
       )}
 
       <section className="panel p-5">
         <h2 className="mb-3 panel-title">Members (earliest first)</h2>
-        {members.isPending ? <Spinner /> : memberRows.length === 0 ? <p className="text-sm text-muted">No members.</p> : (
+        {members.isPending ? <Spinner /> : memberRows.length === 0 ? <p className="text-sm text-navy-500">No members.</p> : (
           <ul className="space-y-3">
             {memberRows.map((m, i) => (
               <li key={i} className="rounded-md border border-line p-4">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  {i === 0 && <span className="caps rounded-[4px] bg-sky-100 px-2 py-1 text-navy-900">Earliest</span>}
-                  <span className="font-mono font-medium text-navy-900">{cell(m.display_name ?? m.uid)}</span>
-                  <span className="font-mono text-xs text-muted">{cell(m.uid)} · submission #{cell(m.submission_id)} · {m.is_earliest?'Earlier submission':'Later submission'}</span>
+                  {i === 0 && <Tag>Earliest</Tag>}
+                  <span className="font-medium text-navy-900">{cell(m.student ?? m.uid)}</span>
+                  <span className="text-xs text-navy-500">Submission #{cell(m.submission_id)}</span>
                 </div>
                 {m.similarity != null && <Similarity s={m.similarity} />}
                 <div className="mt-2 flex flex-wrap gap-4">
-                  <div><div className="mb-1 text-xs font-medium text-navy-500">User</div><UserActions uid={String(m.uid)} caseId={id} only={CASE_USER_ACTIONS} /></div>
+                  <div><div className="mb-1 text-xs font-medium text-navy-500">Student</div><UserActions uid={String(m.uid)} caseId={id} only={CASE_USER_ACTIONS} /></div>
                   {m.submission_id != null && <div><div className="mb-1 text-xs font-medium text-navy-500">Submission</div><SubmissionActions id={String(m.submission_id)} caseId={id} only={CASE_SUBMISSION_ACTIONS} /></div>}
                 </div>
               </li>
@@ -86,8 +86,8 @@ export default function CaseDetail() {
 
       <section className="panel p-5">
         <h2 className="mb-3 panel-title">Action history</h2>
-        {actionRows.length === 0 ? <p className="text-sm text-muted">No actions yet.</p> : (
-          <ol className="space-y-1 font-mono text-xs">{actionRows.map((a, i) => <li key={i}>{cell(a.created_at)} · <b>{cell(a.actor)}</b> · {cell(a.action)} · {cell(a.reason)}</li>)}</ol>
+        {actionRows.length === 0 ? <p className="text-sm text-navy-500">No actions yet.</p> : (
+          <ol className="space-y-1 font-mono text-xs">{actionRows.map((a, i) => <li key={i}>{cell(a.created_at, 'created_at')} · <b>{cell(a.actor)}</b> · {cell(a.action)} · {cell(a.reason)}</li>)}</ol>
         )}
       </section>
     </div>
@@ -95,14 +95,12 @@ export default function CaseDetail() {
 }
 
 function ReasonCodes({ c }: { c: Row }) {
-  const raw = c.reasons ?? c.reason_codes ?? c.signals
-  const list: string[] = Array.isArray(raw) ? raw.map(String) : raw && typeof raw === 'object' ? Object.entries(raw).map(([k, v]) => `${k}: ${cell(v)}`) : raw ? [String(raw)] : []
-  const keys = ['submission_uuid', 'code_uuid', 'weights_uuid']
+  let list: string[] = []
+  try { list = (JSON.parse(String(c.reason_codes ?? '[]')) as unknown[]).map((r) => statusLabel(String(r))) } catch { list = [String(c.reason_codes)] }
   return (
     <div className="flex flex-wrap gap-2">
-      {keys.filter((k) => c[k] != null).map((k) => <span key={k} className="rounded-[4px] border border-line px-2 py-1 font-mono text-xs">{k}: {cell(c[k])}</span>)}
-      {list.map((l) => <span key={l} className="rounded-[4px] bg-sky-100 px-2 py-1 font-mono text-xs text-navy-900">{l}</span>)}
-      {keys.every((k) => c[k] == null) && list.length === 0 && <span className="text-sm text-muted">None recorded.</span>}
+      {list.map((l) => <Tag key={l}>{l}</Tag>)}
+      {list.length === 0 && <span className="text-sm text-navy-500">None recorded.</span>}
     </div>
   )
 }
